@@ -31,3 +31,13 @@ export const formatTime = (dateNumber?: number | Date | string): string => {
     return dayjs(date).format('YYYY-MM-DD');
   }
 };
+
+/**
+ * 将秒数格式化为 mm:ss，用于语音时长/播放进度展示。
+ */
+export const formatDuration = (seconds?: number): string => {
+  const total = Math.max(0, Math.floor(seconds || 0));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+};

@@ -15,6 +15,9 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { ENUM_MESSAGE_CONTENT_TYPE } from '@/types/enum/message';
+import VoiceMessage from '@/components/ui/VoiceMessage';
+import AudioPlayerManager from '@/utils/audio/AudioPlayerManager';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -55,6 +58,8 @@ const ChatPage: React.FC<{}> = () => {
     Keyboard.addListener('keyboardDidShow', handleKeyboardShow);
     Keyboard.addListener('keyboardDidHide', handleKeyboardHide);
     setLoaded(true);
+    // 初始化语音播放器
+    AudioPlayerManager.setup();
 
     return () => {
       dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: 0 } });
@@ -62,6 +67,8 @@ const ChatPage: React.FC<{}> = () => {
 
       Keyboard.removeListener('keyboardDidShow', handleKeyboardShow);
       Keyboard.removeListener('keyboardDidHide', handleKeyboardHide);
+      // 离开聊天页停止并释放语音播放
+      AudioPlayerManager.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -144,12 +151,16 @@ const ChatPage: React.FC<{}> = () => {
                     </Text>
                   </View> */}
                 <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
-                  <Text
-                    selectable={true}
-                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
-                  >
-                    {message.content}
-                  </Text>
+                  {message.content_type === ENUM_MESSAGE_CONTENT_TYPE.AUDIO ? (
+                    <VoiceMessage message={message} isOwner={!!is_owner} />
+                  ) : (
+                    <Text
+                      selectable={true}
+                      style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                    >
+                      {message.content}
+                    </Text>
+                  )}
                   <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
                 </View>
               </View>
