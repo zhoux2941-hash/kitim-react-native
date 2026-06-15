@@ -29,6 +29,7 @@ export const UPDATE_MESSAGE_SENDING_STATUS = 'MESSAGE/UPDATE_MESSAGE_SENDING_STA
 export const UPDATE_CURRENT_CHAT_USER = 'MESSAGE/UPDATE_CURRENT_CHAT_USER';
 export const INIT_MESSAGE_STORE = 'MESSAGE/INIT_MESSAGE_STORE';
 export const RECLAIM_USER_MESSAGE = 'MESSAGE/RECLAIM_USER_MESSAGE';
+export const RECALL_MESSAGE = 'MESSAGE/RECALL_MESSAGE';
 
 // 退出时，清空所有数据
 export const ResetMessageStore = async (dispatch: Dispatch) => {
@@ -70,6 +71,7 @@ export const RecoverMessageOnInit = () => {
               create_time: m.create_time,
               status: m.status,
               is_owner: m.is_owner,
+              is_recalled: m.is_recalled,
             };
             messageMap[temp.hash] = temp;
             return temp.hash;
@@ -112,6 +114,8 @@ export default (state = initialState, action: IAction) => {
       return updateMessageSendingStatus(state, payload);
     case RECLAIM_USER_MESSAGE:
       return reclaimUserMessage(state, payload);
+    case RECALL_MESSAGE:
+      return recallMessage(state, payload);
     default: {
       return { ...state, ...payload };
     }
@@ -257,5 +261,26 @@ function reclaimUserMessage(state: MessageState, payload: any) {
     ...state,
     messageMap: { ...messageMap },
     messages: { ...messages },
+  };
+}
+
+/**
+ * 撤回一条消息：内存中标记为已撤回并清空正文，同时持久化到本地存储
+ * @param state
+ * @param payload { hash }
+ */
+function recallMessage(state: MessageState, payload: any) {
+  const { hash }: { hash: string } = payload;
+  const { messageMap } = state;
+  // 持久化到 realm（即使消息已被内存回收，本地存储也会被更新）
+  MessageStorage.recallMessage(hash);
+  const target = messageMap[hash];
+  if (!target) {
+    return state;
+  }
+  messageMap[hash] = { ...target, is_recalled: 1, content: '' };
+  return {
+    ...state,
+    messageMap: { ...messageMap },
   };
 }

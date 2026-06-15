@@ -122,7 +122,7 @@ const Recent: React.FC<{}> = () => {
                         </View>
                         <View>
                           <Text style={[styles.contentText, styles.message]} numberOfLines={1}>
-                            {message.content}
+                            {message.is_recalled ? '[已撤回]' : message.content}
                           </Text>
                         </View>
                       </View>

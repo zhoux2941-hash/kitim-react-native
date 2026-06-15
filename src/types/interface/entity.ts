@@ -13,6 +13,7 @@ export interface Message {
   is_received?: number;
   is_sent?: number;
   status?: number;
+  is_recalled?: 0 | 1; // 1 表示该消息已被撤回
 }
 
 export interface MessageRecord extends Message {

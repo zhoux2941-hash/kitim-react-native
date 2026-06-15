@@ -3,14 +3,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import md5 from 'md5';
 import config from '@/config';
 import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_SOCKET_MESSAGE_TYPE } from '@/types/enum/message';
-import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
+import { CHAT_MESSAGE, RECALL_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
 import { Friend, User } from '@/types/interface/user';
 import { Message, MessageRecord } from '@/types/interface/entity';
 import Store from '@/store';
-import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
+import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST, RECALL_MESSAGE as RECALL_ACTION } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
 
 const { ws } = config;
+
+// 消息撤回时间窗口：发送后 2 分钟内可撤回
+const RECALL_TIME_LIMIT = 2 * 60 * 1000;
 
 class Chat {
   private static instance: Chat;
@@ -50,6 +53,9 @@ class Chat {
             break;
           case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_STATUS_CONFIRM:
             this.onConfirmMessage(data.message as RESPONSE_MESSAGE);
+            break;
+          case ENUM_SOCKET_MESSAGE_TYPE.RECALL_MESSAGE:
+            this.onRecallMessage(data.message as RECALL_MESSAGE);
             break;
         }
       });
@@ -116,6 +122,38 @@ class Chat {
    */
   public async onConfirmMessage(message: RESPONSE_MESSAGE) {
     Store.dispatch({ type: UPDATE_MESSAGE_SENDING_STATUS, payload: message });
+  }
+
+  /**
+   * 撤回自己发送的消息（发送后 2 分钟内有效）
+   * @param record { MessageRecord } 待撤回的消息
+   * @returns {boolean} 是否成功发起撤回（false 表示非本人消息、socket 未连接或已超过 2 分钟）
+   */
+  public recallMessage(record: MessageRecord): boolean {
+    if (!this.socket || record.is_owner !== 1) {
+      return false;
+    }
+    if (Date.now() - record.create_time > RECALL_TIME_LIMIT) {
+      return false;
+    }
+    // ② 通知服务端：由后端写库并转发给对方客户端（详见后端契约）
+    this.socket.emit('recall', {
+      hash: record.hash,
+      user_id: record.user_id,
+      dist_id: record.dist_id,
+      dist_type: record.dist_type,
+    });
+    // ①③(本端) 更新本地内存与本地存储
+    Store.dispatch({ type: RECALL_ACTION, payload: { hash: record.hash, currentUserId: this.userInfo.id } });
+    return true;
+  }
+
+  /**
+   * 收到对方撤回消息的通知，更新本地内存与本地存储
+   * @param message { RECALL_MESSAGE } 撤回通知
+   */
+  public onRecallMessage(message: RECALL_MESSAGE) {
+    Store.dispatch({ type: RECALL_ACTION, payload: { hash: message.hash, currentUserId: this.userInfo.id } });
   }
 }
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent, Pressable, Modal } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -15,6 +15,7 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { Toast } from '@ant-design/react-native';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -23,6 +24,7 @@ const ChatPage: React.FC<{}> = () => {
   const [messageText, setMessageText] = useState('');
   const [inputHeight, setInputHeight] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [actionHash, setActionHash] = useState<string | null>(null);
 
   const dispatch = useDispatch();
   const statusBarHeight = StatusBar.currentHeight || 0;
@@ -105,6 +107,21 @@ const ChatPage: React.FC<{}> = () => {
     setInputHeight(0);
   };
 
+  const closeSheet = () => setActionHash(null);
+
+  // 点击「撤回」：调用 socket 层撤回（内部校验本人 + 2 分钟窗口），失败则提示
+  const handleRecall = () => {
+    const message = actionHash ? messageMap[actionHash] : null;
+    setActionHash(null);
+    if (!message) {
+      return;
+    }
+    const ok = Chat.recallMessage(message);
+    if (!ok) {
+      Toast.info('超过 2 分钟，无法撤回', 1.5);
+    }
+  };
+
   return (
     <View style={styles.main}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFF" />
@@ -121,6 +138,17 @@ const ChatPage: React.FC<{}> = () => {
             return null;
           }
           const { is_owner } = message;
+
+          // 已撤回的消息：显示居中系统提示，不再渲染气泡
+          if (message.is_recalled) {
+            return (
+              <View style={[styles.chatRecallNotice, index === 0 && styles.chatFirstItem]} key={hash}>
+                <Text style={styles.chatRecallNoticeText}>
+                  {is_owner ? '你撤回了一条消息' : '对方撤回了一条消息'}
+                </Text>
+              </View>
+            );
+          }
 
           return (
             <View
@@ -143,7 +171,16 @@ const ChatPage: React.FC<{}> = () => {
                       {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
                     </Text>
                   </View> */}
-                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
+                <Pressable
+                  onLongPress={() => {
+                    // 仅允许长按撤回「自己发送的、2 分钟内」的消息
+                    if (message.is_owner === 1 && Date.now() - message.create_time <= 2 * 60 * 1000) {
+                      setActionHash(hash);
+                    }
+                  }}
+                  delayLongPress={300}
+                  style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}
+                >
                   <Text
                     selectable={true}
                     style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
@@ -151,7 +188,7 @@ const ChatPage: React.FC<{}> = () => {
                     {message.content}
                   </Text>
                   <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
-                </View>
+                </Pressable>
               </View>
             </View>
           );
@@ -189,6 +226,27 @@ const ChatPage: React.FC<{}> = () => {
           )}
         </View>
       </View>
+
+      <Modal
+        visible={!!actionHash}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={closeSheet}
+      >
+        <Pressable style={styles.sheetMask} onPress={closeSheet}>
+          <View style={styles.sheetGroup}>
+            <Pressable style={styles.sheetItem} onPress={handleRecall}>
+              <Text style={[styles.sheetItemText, styles.sheetDangerText]}>撤回</Text>
+            </Pressable>
+          </View>
+          <View style={styles.sheetCancelGroup}>
+            <Pressable style={styles.sheetItem} onPress={closeSheet}>
+              <Text style={styles.sheetItemText}>取消</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -325,6 +383,45 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginLeft: rpx(10),
+  },
+  chatRecallNotice: {
+    alignItems: 'center',
+    marginBottom: rpx(15),
+    paddingLeft: rpx(15),
+    paddingRight: rpx(15),
+  },
+  chatRecallNoticeText: {
+    fontSize: rpx(13),
+    color: color.color_text_disabled,
+  },
+  sheetMask: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    justifyContent: 'flex-end',
+    padding: rpx(10),
+  },
+  sheetGroup: {
+    backgroundColor: color.color_text_base_inverse,
+    borderRadius: rpx(8),
+    overflow: 'hidden',
+  },
+  sheetCancelGroup: {
+    marginTop: rpx(8),
+    backgroundColor: color.color_text_base_inverse,
+    borderRadius: rpx(8),
+    overflow: 'hidden',
+  },
+  sheetItem: {
+    height: rpx(50),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetItemText: {
+    fontSize: rpx(17),
+    color: color.color_text_paragraph,
+  },
+  sheetDangerText: {
+    color: color.red,
   },
 });
 

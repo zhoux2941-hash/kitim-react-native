@@ -41,6 +41,7 @@ const MessageSchema = {
     is_sent: { type: 'int', optional: true },
     status: { type: 'int', optional: true },
     is_owner: { type: 'int' },
+    is_recalled: { type: 'int', optional: true },
   },
 };
 
@@ -56,7 +57,7 @@ const RecentMessageSchema = {
 export default class Storage {
   private realm!: Realm;
   private schema: (ObjectClass | ObjectSchema)[] = [FriendSchema, UserFriendSchema, MessageSchema, RecentMessageSchema];
-  private version: number = 11;
+  private version: number = 12;
 
   constructor() {
     this.init();

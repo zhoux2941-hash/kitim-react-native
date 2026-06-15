@@ -14,8 +14,15 @@ export interface RESPONSE_MESSAGE {
   data: any;
 }
 
+// 收到对方撤回消息的通知
+export interface RECALL_MESSAGE {
+  hash: string; // 被撤回消息的 hash
+  sender_id: number; // 撤回发起者
+  receive_id: number; // 接收者
+}
+
 // SOCKET统一返回内容
 export interface SOCKET_RESPONSE {
   message_type: ENUM_SOCKET_MESSAGE_TYPE;
-  message: CHAT_MESSAGE | RESPONSE_MESSAGE;
+  message: CHAT_MESSAGE | RESPONSE_MESSAGE | RECALL_MESSAGE;
 }

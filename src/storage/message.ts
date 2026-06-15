@@ -38,6 +38,17 @@ class MessageStorage extends Storage {
       user && realm.delete(user);
     });
   }
+
+  // 将消息标记为已撤回，并清空正文（本地原文不可恢复）
+  recallMessage(hash: string) {
+    return this.query((realm) => {
+      const message: any = realm.objects('Message').filtered('hash == $0', hash)[0];
+      if (message) {
+        message.is_recalled = 1;
+        message.content = '';
+      }
+    });
+  }
 }
 
 export default new MessageStorage();
