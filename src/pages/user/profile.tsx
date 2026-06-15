@@ -28,6 +28,11 @@ const Profile: React.FC<{}> = () => {
       url: 'https://im.wangcai.me/kitim_collect.png',
     },
     {
+      name: '黑名单',
+      url: 'https://im.wangcai.me/kitim_setting.png',
+      route: MODULES.BlacklistManage,
+    },
+    {
       name: '设置',
       url: 'https://im.wangcai.me/kitim_setting.png',
     },
@@ -86,7 +91,12 @@ const Profile: React.FC<{}> = () => {
         <View style={styles.setting}>
           {setting.map((item, index) => {
             return (
-              <View style={[styles.settingItem, index === 0 && styles.settingFirstItem]} key={index}>
+              <TouchableOpacity
+                style={[styles.settingItem, index === 0 && styles.settingFirstItem]}
+                key={index}
+                activeOpacity={0.6}
+                onPress={() => (item as any).route && navigation.navigate((item as any).route)}
+              >
                 <Image source={{ uri: item.url }} style={styles.settingImage} />
                 <View style={styles.settingName}>
                   <Text style={styles.settingNameText}>{item.name}</Text>
@@ -94,7 +104,7 @@ const Profile: React.FC<{}> = () => {
                 <View style={styles.more}>
                   <Icon name="right" size={rpx(18)} color={color.lightText} />
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })}
         </View>

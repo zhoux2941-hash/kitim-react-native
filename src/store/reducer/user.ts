@@ -2,11 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Dispatch } from 'redux';
 import FriendStorage, { FriendInfo } from '@/storage/user';
 import UserFriendStorage from '@/storage/userFriend';
+import BlacklistStorage from '@/storage/blacklist';
 import { Friend, User, UserFriendRequest } from '@/types/interface/user';
+import { BlacklistUser } from '@/types/interface/blacklist';
 import { IAction } from '@/types/interface/redux';
 import { CURRENT_USER_KEY } from '@/storage';
-import { GetUserInfo, GetUserFriend, UserSign, UserLogout, GetUserFriendRequest } from '@/service';
-import { ResetMessageStore } from './message';
+import { GetUserInfo, GetUserFriend, UserSign, UserLogout, GetUserFriendRequest, BlockUser, UnblockUser, GetBlacklistApi } from '@/service';
+import { ResetMessageStore, RESET_CHAT_UNREAD_NUMBER } from './message';
 
 export interface UserState {
   currentUser?: User;
@@ -14,6 +16,8 @@ export interface UserState {
   friendList: { key: string; list: number[] }[];
   userFriendRequest: UserFriendRequest[];
   userFriendRequestCount: number;
+  blacklist: number[];
+  blacklistMap: Record<number, BlacklistUser>;
 }
 
 const initialState: UserState = {
@@ -22,6 +26,8 @@ const initialState: UserState = {
   friendList: [],
   userFriendRequest: [],
   userFriendRequestCount: 0,
+  blacklist: [],
+  blacklistMap: {},
 };
 
 export const SET_CURRENT_USER = 'USER/SET_CURRENT_USER';
@@ -29,6 +35,7 @@ export const SET_FRIEND_MAP = 'USER/SET_FRIEND_MAP';
 export const SET_FRIEND_LIST = 'USER/SET_FRIEND_LIST';
 export const SET_USER_FRIEND_REQUEST = 'USER/SET_USER_FRIEND_REQUEST';
 export const INIT_USER_STATE = 'USER/INIT_USER_STATE';
+export const SET_BLACKLIST = 'USER/SET_BLACKLIST';
 
 // 退出清空数据
 export const ResetUserStore = async (dispatch: Dispatch) => {
@@ -41,6 +48,8 @@ export const ResetUserStore = async (dispatch: Dispatch) => {
       friendList: [],
       userFriendRequest: [],
       userFriendRequestCount: 0,
+      blacklist: [],
+      blacklistMap: {},
     },
   });
 };
@@ -150,19 +159,111 @@ export const GetUserFriendList = () => {
 };
 
 export const InitUserFriendRequest = () => {
-  return async (dispatch: Dispatch) => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
     const res = await GetUserFriendRequest();
     if (res && res.errno === 200) {
+      const blacklist: number[] = user?.blacklist || [];
+      const filtered = (res.data || []).filter((item: any) => !blacklist.includes(item.uid));
       let userFriendRequestCount = 0;
-      (res.data || []).forEach((item: any) => {
+      filtered.forEach((item: any) => {
         if (item.status === 0) {
           userFriendRequestCount += 1;
         }
       });
       dispatch({
         type: SET_USER_FRIEND_REQUEST,
-        payload: { userFriendRequest: res.data || [], userFriendRequestCount },
+        payload: { userFriendRequest: filtered, userFriendRequestCount },
       });
+      return { success: true, errmsg: '' };
+    }
+    return { success: false, errmsg: res?.errmsg || '网络错误' };
+  };
+};
+
+export const RecoverBlacklistOnInit = () => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
+    if (!user || !user.currentUser || !user.currentUser.id) {
+      return;
+    }
+    const list = await BlacklistStorage.getBlacklist(user.currentUser.id);
+    const blacklistMap: Record<number, BlacklistUser> = {};
+    const blacklist: number[] = [];
+    list.forEach((item) => {
+      blacklist.push(item.fid);
+      blacklistMap[item.fid] = item;
+    });
+    dispatch({ type: SET_BLACKLIST, payload: { blacklist, blacklistMap } });
+  };
+};
+
+export const FetchBlacklist = () => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
+    if (!user || !user.currentUser || !user.currentUser.id) {
+      return;
+    }
+    const res = await GetBlacklistApi();
+    if (res && res.errno === 200) {
+      const data: BlacklistUser[] = res.data || [];
+      const blacklistMap: Record<number, BlacklistUser> = {};
+      const blacklist: number[] = [];
+      data.forEach((item) => {
+        blacklist.push(item.fid);
+        blacklistMap[item.fid] = item;
+      });
+      BlacklistStorage.clearBlacklist(user.currentUser.id);
+      data.forEach((item) => BlacklistStorage.addBlockedUser(user.currentUser.id, item));
+      dispatch({ type: SET_BLACKLIST, payload: { blacklist, blacklistMap } });
+      return { success: true, errmsg: '' };
+    }
+    return { success: false, errmsg: res?.errmsg || '网络错误' };
+  };
+};
+
+export const BlockUserAction = (fid: number) => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
+    if (!user || !user.currentUser || !user.currentUser.id) {
+      return { success: false, errmsg: '' };
+    }
+    const res = await BlockUser(fid);
+    if (res && res.errno === 200) {
+      const friendInfo = user.friendMap[fid];
+      const blockedUser: BlacklistUser = {
+        fid,
+        nickname: friendInfo?.nickname || '',
+        avatar: friendInfo?.avatar || '',
+        create_time: +new Date(),
+      };
+      const newBlacklist = [...(user.blacklist || []), fid];
+      const newBlacklistMap = { ...(user.blacklistMap || {}), [fid]: blockedUser };
+
+      BlacklistStorage.addBlockedUser(user.currentUser.id, blockedUser);
+      dispatch({ type: SET_BLACKLIST, payload: { blacklist: newBlacklist, blacklistMap: newBlacklistMap } });
+      dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: user.currentUser.id } });
+
+      return { success: true, errmsg: '' };
+    }
+    return { success: false, errmsg: res?.errmsg || '网络错误' };
+  };
+};
+
+export const UnblockUserAction = (fid: number) => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
+    if (!user || !user.currentUser || !user.currentUser.id) {
+      return { success: false, errmsg: '' };
+    }
+    const res = await UnblockUser(fid);
+    if (res && res.errno === 200) {
+      const newBlacklist = (user.blacklist || []).filter((id: number) => id !== fid);
+      const newBlacklistMap = { ...(user.blacklistMap || {}) };
+      delete newBlacklistMap[fid];
+
+      BlacklistStorage.removeBlockedUser(user.currentUser.id, fid);
+      dispatch({ type: SET_BLACKLIST, payload: { blacklist: newBlacklist, blacklistMap: newBlacklistMap } });
       return { success: true, errmsg: '' };
     }
     return { success: false, errmsg: res?.errmsg || '网络错误' };

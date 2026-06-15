@@ -93,7 +93,7 @@ export const GetUnreadMessage = () => {
     if (res && res.errno === 200) {
       await dispatch({
         type: UPDATE_MESSAGE_LIST,
-        payload: { list: res.data, isRead: false, currentUserId: user.currentUser.id },
+        payload: { list: res.data, isRead: false, currentUserId: user.currentUser.id, blacklist: user.blacklist || [] },
       });
       return { success: true, errmsg: '' };
     }
@@ -128,13 +128,22 @@ function updateMessageList(state: MessageState, payload: any) {
     list,
     isRead = false,
     currentUserId,
-  }: { list: MessageRecord[]; isRead: boolean; currentUserId: number } = payload;
+    blacklist = [],
+  }: { list: MessageRecord[]; isRead: boolean; currentUserId: number; blacklist: number[] } = payload;
+
+  // 过滤被拉黑用户的消息
+  const filteredList = blacklist.length > 0
+    ? list.filter((item: MessageRecord) => {
+        const senderId = item.is_owner ? item.dist_id : item.user_id;
+        return !blacklist.includes(senderId);
+      })
+    : list;
 
   const { messages, recent, messageMap, currentChatUserId } = state;
   let { totalMessage } = state;
   const ids: number[] = [];
 
-  list.forEach((item) => {
+  filteredList.forEach((item) => {
     const { hash } = item;
     if (!hash) {
       return;

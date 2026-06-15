@@ -12,6 +12,8 @@ import {
   GetUserFriendList,
   InitUserFriendRequest,
   RecoverUserInfoOnInit,
+  RecoverBlacklistOnInit,
+  FetchBlacklist,
   UserState,
 } from '@/store/reducer/user';
 import { useDispatch, useSelector } from 'react-redux';
@@ -32,6 +34,7 @@ const Recent: React.FC<{}> = () => {
   const messageMap = useSelector((state: { message: MessageState }) => state.message.messageMap);
   const totalMessage = useSelector((state: { message: MessageState }) => state.message.totalMessage);
   const friendMap = useSelector((state: { user: UserState }) => state.user.friendMap);
+  const blacklist = useSelector((state: { user: UserState }) => state.user.blacklist);
 
   useEffect(() => {
     init();
@@ -61,6 +64,7 @@ const Recent: React.FC<{}> = () => {
       return;
     }
     await dispatch(RecoverUserInfoOnInit());
+    await dispatch(RecoverBlacklistOnInit());
     await dispatch(RecoverMessageOnInit());
     await Socket.setup();
     await refresh();
@@ -70,6 +74,7 @@ const Recent: React.FC<{}> = () => {
   const refresh = async () => {
     await dispatch(InitUserFriendRequest());
     await dispatch(GetUserFriendList());
+    await dispatch(FetchBlacklist());
     await dispatch(GetUnreadMessage());
   };
 
@@ -95,7 +100,9 @@ const Recent: React.FC<{}> = () => {
         <View style={styles.main}>
           <SearchBar placeholder="请输入关键字" disabled />
           <View style={styles.list}>
-            {recent.map((item) => {
+            {recent
+              .filter((item) => !blacklist.includes(item.fid))
+              .map((item) => {
               const { fid, last_message, unreadNumber } = item;
               const user = friendMap[item.fid];
               const message = messageMap[last_message];

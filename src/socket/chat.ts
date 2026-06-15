@@ -68,7 +68,17 @@ class Chat {
   public async onMessage(data: CHAT_MESSAGE) {
     const { type, messages } = data;
     if (type === ENUM_MESSAGE_DIST_TYPE.PRIVATE) {
-      Store.dispatch({ type: UPDATE_MESSAGE_LIST, payload: { list: messages, currentUserId: this.userInfo.id } });
+      const state = Store.getState();
+      const blacklist: number[] = state.user?.blacklist || [];
+      const filteredMessages = blacklist.length > 0
+        ? messages.filter((msg: MessageRecord) => {
+            const senderId = msg.is_owner ? msg.dist_id : msg.user_id;
+            return !blacklist.includes(senderId);
+          })
+        : messages;
+      if (filteredMessages.length > 0) {
+        Store.dispatch({ type: UPDATE_MESSAGE_LIST, payload: { list: filteredMessages, currentUserId: this.userInfo.id } });
+      }
     }
   }
 

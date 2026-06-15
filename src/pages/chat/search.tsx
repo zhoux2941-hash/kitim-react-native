@@ -8,14 +8,18 @@ import color from '@/components/library/style';
 import { rpx } from '@/utils/screen';
 import SearchBar from '@/components/ui/SearchBar';
 import { useNavigation } from '@react-navigation/native';
+import { useDispatch, useSelector } from 'react-redux';
 import { isPhoneNumber } from '@/utils';
 import { UserSearch } from '@/service';
 import MODULES from '@/router/MODULES';
 import { SearchUser } from '@/types/interface/user';
+import { UserState, UnblockUserAction } from '@/store/reducer/user';
 
 const Search: React.FC<{}> = () => {
   const [userData, setUserData] = useState<SearchUser | null | undefined>(undefined);
   const navigation = useNavigation();
+  const dispatch = useDispatch();
+  const blacklist = useSelector((state: { user: UserState }) => state.user.blacklist);
 
   const onSearch = async (text: string) => {
     if (!isPhoneNumber(text)) {
@@ -34,6 +38,18 @@ const Search: React.FC<{}> = () => {
 
   const onAddFriend = async (data: SearchUser) => {
     navigation.navigate(MODULES.ApplyToFriend, { userData: data });
+  };
+
+  const handleUnblock = async (data: SearchUser) => {
+    const key = Toast.loading('处理中...');
+    const res: any = await dispatch(UnblockUserAction(data.id));
+    Portal.remove(key);
+    if (res.success) {
+      Toast.success('已取消拉黑', 1);
+      setUserData({ ...data, status: 0 });
+    } else {
+      Toast.fail(res.errmsg || '操作失败', 1);
+    }
   };
 
   return (
@@ -68,6 +84,14 @@ const Search: React.FC<{}> = () => {
                 <Text style={[styles.contentText, styles.mobile]}>手机号：{userData.mobile}</Text>
               </View>
             </View>
+            {userData && blacklist.includes(userData.id) ? (
+              <TouchableOpacity
+                style={[styles.add, styles.blockedButton]}
+                onPress={() => handleUnblock(userData)}
+              >
+                <Text style={styles.addText}>取消拉黑</Text>
+              </TouchableOpacity>
+            ) : (
             <TouchableOpacity
               style={[styles.add, userData.status !== 0 && styles.disabled]}
               onPress={() => onAddFriend(userData)}
@@ -75,6 +99,7 @@ const Search: React.FC<{}> = () => {
             >
               <Text style={styles.addText}>{userData.status === 2 ? '待确认' : '添加'}</Text>
             </TouchableOpacity>
+            )}
           </View>
         </View>
       )}
@@ -156,6 +181,9 @@ const styles = StyleSheet.create({
   },
   disabled: {
     backgroundColor: color.color_text_disabled,
+  },
+  blockedButton: {
+    backgroundColor: color.red,
   },
 });
 

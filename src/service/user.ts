@@ -12,3 +12,6 @@ export const RequestToBeFriend = (payload: { fid: number; remark: string; messag
 export const DealFriendRequest = (id: number, agree: boolean, remark?: string) =>
   request.post('/user/dealFriendRequest', { id, agree, remark });
 export const GetUserFriendRequest = () => request.get('/user/friendRequest');
+export const BlockUser = (fid: number) => request.post('/user/block', { fid });
+export const UnblockUser = (fid: number) => request.post('/user/unblock', { fid });
+export const GetBlacklistApi = () => request.get('/user/blacklist');
