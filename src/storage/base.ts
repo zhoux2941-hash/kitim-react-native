@@ -53,10 +53,21 @@ const RecentMessageSchema = {
   },
 };
 
+const BlacklistItemSchema: ObjectSchema = {
+  name: 'BlacklistItem',
+  primaryKey: 'uid_fid',
+  properties: {
+    uid: { type: 'int', indexed: true },
+    fid: { type: 'int', indexed: true },
+    uid_fid: { type: 'string' },
+    blocked_time: { type: 'int' },
+  },
+};
+
 export default class Storage {
   private realm!: Realm;
-  private schema: (ObjectClass | ObjectSchema)[] = [FriendSchema, UserFriendSchema, MessageSchema, RecentMessageSchema];
-  private version: number = 11;
+  private schema: (ObjectClass | ObjectSchema)[] = [FriendSchema, UserFriendSchema, MessageSchema, RecentMessageSchema, BlacklistItemSchema];
+  private version: number = 12;
 
   constructor() {
     this.init();

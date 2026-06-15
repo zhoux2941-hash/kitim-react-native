@@ -66,8 +66,13 @@ class Chat {
    * @param data { CHAT_MESSAGE } 接收到的好友消息
    */
   public async onMessage(data: CHAT_MESSAGE) {
-    const { type, messages } = data;
+    const { type, messages, sender_id } = data;
     if (type === ENUM_MESSAGE_DIST_TYPE.PRIVATE) {
+      // 黑名单用户消息静默丢弃
+      const blacklist: number[] = Store.getState().user.blacklist || [];
+      if (blacklist.includes(sender_id)) {
+        return;
+      }
       Store.dispatch({ type: UPDATE_MESSAGE_LIST, payload: { list: messages, currentUserId: this.userInfo.id } });
     }
   }

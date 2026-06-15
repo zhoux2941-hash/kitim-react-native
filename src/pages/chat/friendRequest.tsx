@@ -18,6 +18,9 @@ const RequestList: React.FC<{}> = () => {
   const dispatch = useDispatch();
   const userFriendRequest = useSelector((state: { user: UserState }) => state.user.userFriendRequest);
   const userFriendRequestCount = useSelector((state: { user: UserState }) => state.user.userFriendRequestCount);
+  const blacklist = useSelector((state: { user: UserState }) => state.user.blacklist);
+
+  const filteredRequests = userFriendRequest.filter((item) => !blacklist.includes(item.uid));
 
   const handle = async (record: UserFriendRequest, agree: boolean) => {
     if (agree) {
@@ -59,9 +62,9 @@ const RequestList: React.FC<{}> = () => {
           onPress={() => navigation.navigate(MODULES.Search)}
         />
       </View>
-      {userFriendRequest && userFriendRequest.length > 0 && (
+      {filteredRequests && filteredRequests.length > 0 && (
         <View style={styles.result}>
-          {userFriendRequest.map((item, index) => {
+          {filteredRequests.map((item, index) => {
             return (
               <View style={styles.item} key={index}>
                 <Image source={{ uri: item.avatar }} style={styles.avatar} />

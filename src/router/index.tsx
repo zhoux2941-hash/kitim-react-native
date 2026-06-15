@@ -15,6 +15,7 @@ import Register from '@/pages/user/register';
 import Profile from '@/pages/user/profile';
 import ApplyToFriend from '@/pages/chat/applyToFriend';
 import AddFriend from '@/pages/chat/addFriend';
+import Blacklist from '@/pages/chat/blacklist';
 
 export default {
   tabBar: {
@@ -113,6 +114,14 @@ export default {
         component: AddFriend,
         options: {
           title: '通过验证',
+          headerShown: false,
+        },
+      },
+      {
+        name: MODULES.Blacklist,
+        component: Blacklist,
+        options: {
+          title: '黑名单',
           headerShown: false,
         },
       },

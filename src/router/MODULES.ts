@@ -11,4 +11,5 @@ export default {
   FriendRequest: 'FriendRequest',
   ApplyToFriend: 'ApplyToFriend',
   AddFriend: 'AddFriend',
+  Blacklist: 'Blacklist',
 };

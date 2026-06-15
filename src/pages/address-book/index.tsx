@@ -63,6 +63,19 @@ const AddressBook: React.FC<{}> = () => {
                 </View>
               </View>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.groupItem]}
+              onPress={() => navigation.navigate(MODULES.Blacklist)}
+            >
+              <View style={styles.wrap}>
+                <View style={[styles.image, styles.blacklistImage]}>
+                  <Image source={require('@/assets/images/icon/group.png')} style={styles.icon} />
+                </View>
+                <View>
+                  <Text style={styles.groupText}>黑名单</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
           </View>
           <View>
             {friendList.map((item) => {
@@ -143,6 +156,9 @@ const styles = StyleSheet.create({
   },
   groupImage: {
     backgroundColor: '#27e2e2',
+  },
+  blacklistImage: {
+    backgroundColor: '#999',
   },
   icon: {
     width: '100%',

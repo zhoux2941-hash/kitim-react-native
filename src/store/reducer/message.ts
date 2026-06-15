@@ -4,6 +4,7 @@ import { MessageRecord } from '@/types/interface/entity';
 import MessageStorage, { Message } from '@/storage/message';
 import RecentMessageStorage from '@/storage/recentMessage';
 import { GetUserUnreadMessage, UpdateRemoteMessageStatus } from '@/service';
+import Store from '@/store';
 
 export interface MessageState {
   totalMessage: number;
@@ -11,6 +12,7 @@ export interface MessageState {
   messageMap: Record<string, MessageRecord>; // {hash, [message]}
   messages: Record<number, string[]>; // {fid: [hash]}
   currentChatUserId: number;
+  frozenRecent: Record<number, { last_message: string; unreadNumber: number }>;
 }
 
 const initialState: MessageState = {
@@ -19,9 +21,14 @@ const initialState: MessageState = {
   recent: [],
   messageMap: {},
   messages: {},
+  frozenRecent: {},
 };
 
 const USER_CHAT_MESSAGE_LIMIT = 50;
+
+// user reducer action types (本地声明避免循环依赖)
+const USER_BLOCK_USER = 'USER/BLOCK_USER';
+const USER_UNBLOCK_USER = 'USER/UNBLOCK_USER';
 
 export const UPDATE_MESSAGE_LIST = 'MESSAGE/UPDATE_MESSAGE_LIST';
 export const RESET_CHAT_UNREAD_NUMBER = 'MESSAGE/RESET_CHAT_UNREAD_NUMBER';
@@ -34,7 +41,7 @@ export const RECLAIM_USER_MESSAGE = 'MESSAGE/RECLAIM_USER_MESSAGE';
 export const ResetMessageStore = async (dispatch: Dispatch) => {
   dispatch({
     type: INIT_MESSAGE_STORE,
-    payload: { currentChatUserId: 0, totalMessage: 0, recent: [], messageMap: {}, messages: {} },
+    payload: { currentChatUserId: 0, totalMessage: 0, recent: [], messageMap: {}, messages: {}, frozenRecent: {} },
   });
 };
 
@@ -47,11 +54,26 @@ export const RecoverMessageOnInit = () => {
     }
 
     const recent = await RecentMessageStorage.getData(user.currentUser.id);
+    const blacklist: number[] = user.blacklist || [];
+
     let totalMessage = 0;
     const messageMap: MessageState['messageMap'] = {};
     const messages: MessageState['messages'] = {};
+    const frozenRecent: MessageState['frozenRecent'] = {};
 
-    const pro = recent.map((item) => {
+    // 将已拉黑用户的 recent 条目移入 frozenRecent
+    const activeRecent = recent.filter((item: any) => {
+      if (blacklist.includes(item.fid)) {
+        frozenRecent[item.fid] = {
+          last_message: item.last_message,
+          unreadNumber: item.unreadNumber,
+        };
+        return false;
+      }
+      return true;
+    });
+
+    const pro = activeRecent.map((item: any) => {
       return (async () => {
         const { fid, unreadNumber } = item;
         totalMessage += unreadNumber || 0;
@@ -78,7 +100,7 @@ export const RecoverMessageOnInit = () => {
       })();
     });
     await Promise.all(pro);
-    dispatch({ type: INIT_MESSAGE_STORE, payload: { recent, totalMessage, messageMap, messages } });
+    dispatch({ type: INIT_MESSAGE_STORE, payload: { recent: activeRecent, totalMessage, messageMap, messages, frozenRecent } });
   };
 };
 
@@ -112,6 +134,10 @@ export default (state = initialState, action: IAction) => {
       return updateMessageSendingStatus(state, payload);
     case RECLAIM_USER_MESSAGE:
       return reclaimUserMessage(state, payload);
+    case USER_BLOCK_USER:
+      return blockUserFreeze(state, payload);
+    case USER_UNBLOCK_USER:
+      return unblockUserRestore(state, payload);
     default: {
       return { ...state, ...payload };
     }
@@ -130,6 +156,8 @@ function updateMessageList(state: MessageState, payload: any) {
     currentUserId,
   }: { list: MessageRecord[]; isRead: boolean; currentUserId: number } = payload;
 
+  const blacklist: number[] = Store.getState().user.blacklist || [];
+
   const { messages, recent, messageMap, currentChatUserId } = state;
   let { totalMessage } = state;
   const ids: number[] = [];
@@ -141,6 +169,12 @@ function updateMessageList(state: MessageState, payload: any) {
     }
 
     const fid = item.is_owner ? item.dist_id : item.user_id;
+
+    // 过滤黑名单用户的消息
+    if (!item.is_owner && blacklist.includes(fid)) {
+      return;
+    }
+
     const uid = item.is_owner ? item.user_id : item.dist_id;
     const isCurrentChatUser = currentChatUserId === +fid;
     const shouldUpdateUnread = !isRead && !isCurrentChatUser;
@@ -257,5 +291,70 @@ function reclaimUserMessage(state: MessageState, payload: any) {
     ...state,
     messageMap: { ...messageMap },
     messages: { ...messages },
+  };
+}
+
+/**
+ * 拉黑用户：冻结其最近会话
+ * 从 recent 中移除，存入 frozenRecent，减去未读数
+ */
+function blockUserFreeze(state: MessageState, payload: any) {
+  const { fid, currentUserId }: { fid: number; currentUserId: number } = payload;
+  let { totalMessage, recent } = state;
+  const { frozenRecent } = state;
+
+  const index = recent.findIndex((i) => i.fid === fid);
+  if (index !== -1) {
+    const entry = recent[index];
+    frozenRecent[fid] = {
+      last_message: entry.last_message,
+      unreadNumber: entry.unreadNumber,
+    };
+    totalMessage -= entry.unreadNumber;
+    recent.splice(index, 1);
+  }
+
+  let currentChatUserId = state.currentChatUserId;
+  if (currentChatUserId === fid) {
+    currentChatUserId = 0;
+  }
+
+  RecentMessageStorage.saveData(currentUserId, recent);
+
+  return {
+    ...state,
+    totalMessage,
+    recent: [...recent],
+    frozenRecent: { ...frozenRecent },
+    currentChatUserId,
+  };
+}
+
+/**
+ * 解除拉黑：恢复冻结的最近会话
+ */
+function unblockUserRestore(state: MessageState, payload: any) {
+  const { fid, currentUserId }: { fid: number; currentUserId: number } = payload;
+  let { totalMessage, recent } = state;
+  const { frozenRecent } = state;
+
+  if (frozenRecent[fid]) {
+    const entry = frozenRecent[fid];
+    recent.unshift({
+      fid,
+      last_message: entry.last_message,
+      unreadNumber: entry.unreadNumber,
+    });
+    totalMessage += entry.unreadNumber;
+    delete frozenRecent[fid];
+  }
+
+  RecentMessageStorage.saveData(currentUserId, recent);
+
+  return {
+    ...state,
+    totalMessage,
+    recent: [...recent],
+    frozenRecent: { ...frozenRecent },
   };
 }

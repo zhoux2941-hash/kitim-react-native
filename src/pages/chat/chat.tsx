@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent, Modal, Pressable, TouchableOpacity as RNTouchableOpacity } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -12,9 +12,10 @@ import {
   UPDATE_CURRENT_CHAT_USER,
   RECLAIM_USER_MESSAGE,
 } from '@/store/reducer/message';
-import { UserState } from '@/store/reducer/user';
+import { UserState, BlockUserThunk } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { Toast } from '@ant-design/react-native';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -23,6 +24,7 @@ const ChatPage: React.FC<{}> = () => {
   const [messageText, setMessageText] = useState('');
   const [inputHeight, setInputHeight] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [showBlockMenu, setShowBlockMenu] = useState(false);
 
   const dispatch = useDispatch();
   const statusBarHeight = StatusBar.currentHeight || 0;
@@ -39,6 +41,8 @@ const ChatPage: React.FC<{}> = () => {
 
   const friendInfo = friendMap[fid];
   const list = messages[fid] || [];
+  const blacklist = useSelector((state: { user: UserState }) => state.user.blacklist);
+  const isBlocked = blacklist.includes(fid);
 
   // console.log(list, messageMap, currentUser, friendInfo);
 
@@ -46,6 +50,11 @@ const ChatPage: React.FC<{}> = () => {
     title &&
       navigation.setOptions({
         title: title,
+        headerRight: () => (
+          <RNTouchableOpacity onPress={() => setShowBlockMenu(true)} style={styles.headerRight}>
+            <Icon name="ellipsis" size={20} color={color.color_text_paragraph} />
+          </RNTouchableOpacity>
+        ),
       });
     // 重置未读消息
     dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: currentUser?.id } });
@@ -89,6 +98,20 @@ const ChatPage: React.FC<{}> = () => {
       y: scrollOffset.current - keyboardHeight.current - statusBarHeight,
       animated: true,
     });
+  };
+
+  const handleBlock = async () => {
+    setShowBlockMenu(false);
+    if (isBlocked) {
+      return;
+    }
+    const res: any = await dispatch(BlockUserThunk(fid));
+    if (res.success) {
+      Toast.success('已拉黑', 1);
+      navigation.goBack();
+    } else {
+      Toast.fail(res.errmsg || '操作失败', 1);
+    }
   };
 
   const sendMessage = () => {
@@ -189,6 +212,19 @@ const ChatPage: React.FC<{}> = () => {
           )}
         </View>
       </View>
+      <Modal transparent visible={showBlockMenu} animationType="fade" onRequestClose={() => setShowBlockMenu(false)}>
+        <Pressable style={styles.blockLayer} onPress={() => setShowBlockMenu(false)}>
+          <View style={styles.blockMenu}>
+            <RNTouchableOpacity onPress={handleBlock} disabled={isBlocked}>
+              <View style={styles.blockMenuItem}>
+                <Text style={[styles.blockMenuText, isBlocked && styles.blockMenuDisabled]}>
+                  {isBlocked ? '已拉黑' : '拉黑此人'}
+                </Text>
+              </View>
+            </RNTouchableOpacity>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 };
@@ -325,6 +361,43 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginLeft: rpx(10),
+  },
+  headerRight: {
+    paddingRight: rpx(10),
+  },
+  blockLayer: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 100,
+  },
+  blockMenu: {
+    position: 'absolute',
+    right: rpx(12),
+    top: rpx(52),
+    backgroundColor: color.color_text_base_inverse,
+    borderRadius: rpx(6),
+    borderWidth: 0.5,
+    borderColor: color.borderLightColor,
+    elevation: 10,
+    shadowColor: 'black',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+  },
+  blockMenuItem: {
+    padding: rpx(12),
+    paddingLeft: rpx(20),
+    paddingRight: rpx(20),
+  },
+  blockMenuText: {
+    color: color.color_text_paragraph,
+    fontSize: rpx(15),
+  },
+  blockMenuDisabled: {
+    color: color.color_text_disabled,
   },
 });
 

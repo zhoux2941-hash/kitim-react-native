@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TouchableOpacity } from 'react-native-gesture-handler';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { Portal, Toast } from '@ant-design/react-native';
+import { useSelector } from 'react-redux';
 import color from '@/components/library/style';
 import { rpx } from '@/utils/screen';
 import SearchBar from '@/components/ui/SearchBar';
@@ -12,10 +13,12 @@ import { isPhoneNumber } from '@/utils';
 import { UserSearch } from '@/service';
 import MODULES from '@/router/MODULES';
 import { SearchUser } from '@/types/interface/user';
+import { UserState } from '@/store/reducer/user';
 
 const Search: React.FC<{}> = () => {
   const [userData, setUserData] = useState<SearchUser | null | undefined>(undefined);
   const navigation = useNavigation();
+  const blacklist = useSelector((state: { user: UserState }) => state.user.blacklist);
 
   const onSearch = async (text: string) => {
     if (!isPhoneNumber(text)) {
@@ -68,13 +71,19 @@ const Search: React.FC<{}> = () => {
                 <Text style={[styles.contentText, styles.mobile]}>手机号：{userData.mobile}</Text>
               </View>
             </View>
-            <TouchableOpacity
-              style={[styles.add, userData.status !== 0 && styles.disabled]}
-              onPress={() => onAddFriend(userData)}
-              disabled={userData.status !== 0}
-            >
-              <Text style={styles.addText}>{userData.status === 2 ? '待确认' : '添加'}</Text>
-            </TouchableOpacity>
+            {blacklist.includes(userData.id) ? (
+              <View style={[styles.add, styles.disabled]}>
+                <Text style={styles.addText}>已拉黑</Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[styles.add, userData.status !== 0 && styles.disabled]}
+                onPress={() => onAddFriend(userData)}
+                disabled={userData.status !== 0}
+              >
+                <Text style={styles.addText}>{userData.status === 2 ? '待确认' : '添加'}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       )}

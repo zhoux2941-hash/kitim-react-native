@@ -2,10 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Dispatch } from 'redux';
 import FriendStorage, { FriendInfo } from '@/storage/user';
 import UserFriendStorage from '@/storage/userFriend';
+import BlacklistStorage from '@/storage/blacklist';
 import { Friend, User, UserFriendRequest } from '@/types/interface/user';
 import { IAction } from '@/types/interface/redux';
 import { CURRENT_USER_KEY } from '@/storage';
-import { GetUserInfo, GetUserFriend, UserSign, UserLogout, GetUserFriendRequest } from '@/service';
+import { GetUserInfo, GetUserFriend, UserSign, UserLogout, GetUserFriendRequest, BlockUser as BlockUserAPI, UnblockUser as UnblockUserAPI } from '@/service';
 import { ResetMessageStore } from './message';
 
 export interface UserState {
@@ -14,6 +15,7 @@ export interface UserState {
   friendList: { key: string; list: number[] }[];
   userFriendRequest: UserFriendRequest[];
   userFriendRequestCount: number;
+  blacklist: number[];
 }
 
 const initialState: UserState = {
@@ -22,6 +24,7 @@ const initialState: UserState = {
   friendList: [],
   userFriendRequest: [],
   userFriendRequestCount: 0,
+  blacklist: [],
 };
 
 export const SET_CURRENT_USER = 'USER/SET_CURRENT_USER';
@@ -29,6 +32,9 @@ export const SET_FRIEND_MAP = 'USER/SET_FRIEND_MAP';
 export const SET_FRIEND_LIST = 'USER/SET_FRIEND_LIST';
 export const SET_USER_FRIEND_REQUEST = 'USER/SET_USER_FRIEND_REQUEST';
 export const INIT_USER_STATE = 'USER/INIT_USER_STATE';
+export const SET_BLACKLIST = 'USER/SET_BLACKLIST';
+export const BLOCK_USER = 'USER/BLOCK_USER';
+export const UNBLOCK_USER = 'USER/UNBLOCK_USER';
 
 // 退出清空数据
 export const ResetUserStore = async (dispatch: Dispatch) => {
@@ -41,6 +47,7 @@ export const ResetUserStore = async (dispatch: Dispatch) => {
       friendList: [],
       userFriendRequest: [],
       userFriendRequestCount: 0,
+      blacklist: [],
     },
   });
 };
@@ -63,6 +70,8 @@ export const RecoverUserInfoOnInit = () => {
       dispatch({ type: SET_FRIEND_MAP, payload: { friendMap: tmp3 } });
       dispatch({ type: SET_FRIEND_LIST, payload: { friendList: tmp1 } });
     }
+
+    await dispatch(InitBlacklist() as any);
   };
 };
 
@@ -166,6 +175,60 @@ export const InitUserFriendRequest = () => {
       return { success: true, errmsg: '' };
     }
     return { success: false, errmsg: res?.errmsg || '网络错误' };
+  };
+};
+
+// 初始化黑名单
+export const InitBlacklist = () => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
+    if (!user || !user.currentUser || !user.currentUser.id) {
+      return;
+    }
+    const items = await BlacklistStorage.getBlacklist(user.currentUser.id);
+    const blacklist = (items || []).map((item: any) => item.fid);
+    dispatch({ type: SET_BLACKLIST, payload: { blacklist } });
+  };
+};
+
+// 拉黑用户
+export const BlockUserThunk = (fid: number) => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
+    const uid = user.currentUser?.id;
+    if (!uid) return { success: false, errmsg: '未登录' };
+
+    await BlockUserAPI(fid);
+
+    BlacklistStorage.addToBlacklist({
+      uid,
+      fid,
+      uid_fid: `${uid}_${fid}`,
+      blocked_time: Date.now(),
+    });
+
+    const blacklist = [...(user.blacklist || []), fid];
+    dispatch({ type: BLOCK_USER, payload: { blacklist, fid, currentUserId: uid } });
+
+    return { success: true, errmsg: '' };
+  };
+};
+
+// 解除拉黑
+export const UnblockUserThunk = (fid: number) => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user } = getState();
+    const uid = user.currentUser?.id;
+    if (!uid) return { success: false, errmsg: '未登录' };
+
+    await UnblockUserAPI(fid);
+
+    BlacklistStorage.removeFromBlacklist(uid, fid);
+
+    const blacklist = (user.blacklist || []).filter((id: number) => id !== fid);
+    dispatch({ type: UNBLOCK_USER, payload: { blacklist, fid, currentUserId: uid } });
+
+    return { success: true, errmsg: '' };
   };
 };
 
