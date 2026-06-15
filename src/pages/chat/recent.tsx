@@ -93,7 +93,7 @@ const Recent: React.FC<{}> = () => {
       >
         <Header title="KitIM" loading={loading} />
         <View style={styles.main}>
-          <SearchBar placeholder="请输入关键字" disabled />
+          <SearchBar placeholder="请输入关键字" disabled onPress={() => navigation.navigate(MODULES.MessageSearch)} />
           <View style={styles.list}>
             {recent.map((item) => {
               const { fid, last_message, unreadNumber } = item;

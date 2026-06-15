@@ -9,6 +9,7 @@ import AddressBook from '@/pages/address-book';
 import Recent from '@/pages/chat/recent';
 import Chat from '@/pages/chat/chat';
 import Search from '@/pages/chat/search';
+import MessageSearch from '@/pages/chat/messageSearch';
 import FriendRequest from '@/pages/chat/friendRequest';
 import Login from '@/pages/user/login';
 import Register from '@/pages/user/register';
@@ -85,6 +86,14 @@ export default {
         component: Search,
         options: {
           title: '添加好友',
+          headerShown: false,
+        },
+      },
+      {
+        name: MODULES.MessageSearch,
+        component: MessageSearch,
+        options: {
+          title: '搜索聊天记录',
           headerShown: false,
         },
       },

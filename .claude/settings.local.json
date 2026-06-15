@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(yarn install:*)",
+      "Bash(npx tsc:*)",
+      "Bash(echo \"TSC_EXIT=$PIPESTATUS[0]\")",
+      "Bash(echo \"NODE_ENV=[$NODE_ENV]\")",
+      "Bash(npm install:*)",
+      "Bash(node ./node_modules/typescript/bin/tsc -p tsconfig.json --noEmit)",
+      "Bash(node ./node_modules/eslint/bin/eslint.js src/pages/chat/messageSearch.tsx src/components/ui/HighlightText.tsx src/components/ui/SearchBar.tsx src/storage/message.ts src/router/index.tsx src/router/MODULES.ts src/pages/chat/recent.tsx)",
+      "Bash(echo \"ESLINT_EXIT=$PIPESTATUS[0]\")",
+      "Bash(yarn lint:*)",
+      "Bash(npx eslint:*)"
+    ]
+  }
+}

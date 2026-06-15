@@ -8,6 +8,7 @@ export default {
   Register: 'Register',
   Chat: 'Chat',
   Search: 'Search',
+  MessageSearch: 'MessageSearch',
   FriendRequest: 'FriendRequest',
   ApplyToFriend: 'ApplyToFriend',
   AddFriend: 'AddFriend',

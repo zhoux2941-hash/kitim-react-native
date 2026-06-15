@@ -12,11 +12,21 @@ interface Props {
   autoFocus?: boolean;
   onPress?: ((event: GestureResponderEvent) => void) | undefined;
   onSubmitEditing?: (text: string) => void;
+  onChangeText?: (text: string) => void;
 }
 
 const SearchBar: React.FC<Props> = (props) => {
   const [value, setValue] = useState('');
-  const { placeholder, style, disabled = false, onPress, autoFocus = false, onSubmitEditing, theme = 'dark' } = props;
+  const {
+    placeholder,
+    style,
+    disabled = false,
+    onPress,
+    autoFocus = false,
+    onSubmitEditing,
+    onChangeText,
+    theme = 'dark',
+  } = props;
 
   return (
     <View style={style}>
@@ -31,7 +41,10 @@ const SearchBar: React.FC<Props> = (props) => {
           editable={!disabled}
           autoFocus={autoFocus}
           value={value}
-          onChangeText={(text) => setValue(text)}
+          onChangeText={(text) => {
+            setValue(text);
+            onChangeText && onChangeText(text);
+          }}
           onSubmitEditing={() => onSubmitEditing && onSubmitEditing(value)}
         />
       </Pressable>
