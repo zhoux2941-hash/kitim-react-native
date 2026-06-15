@@ -6,6 +6,8 @@ import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_SOCKET_MESSAGE_
 import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
 import { Friend, User } from '@/types/interface/user';
 import { Message, MessageRecord } from '@/types/interface/entity';
+import { ForwardPayload } from '@/types/interface/forward';
+import { buildForwardMessage } from '@/utils/forward';
 import Store from '@/store';
 import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
@@ -98,6 +100,30 @@ class Chat {
       content,
       create_time: +new Date(),
     };
+    const record: MessageRecord = {
+      ...message,
+      is_owner: 1,
+    };
+    this.socket.emit('message', { message });
+
+    Store.dispatch({
+      type: UPDATE_MESSAGE_LIST,
+      payload: { list: [record], isRead: true, currentUserId: this.userInfo.id },
+    });
+  }
+
+  /**
+   * 转发消息
+   * @param payload {ForwardPayload} 转发载荷（包含原始消息信息）
+   * @param sender {User} 当前用户（转发者）
+   * @param target {Friend} 目标联系人
+   */
+  public async forwardMessage(payload: ForwardPayload, sender: User, target: Friend) {
+    if (!this.socket) {
+      return;
+    }
+
+    const message: Message = buildForwardMessage(payload, sender, target);
     const record: MessageRecord = {
       ...message,
       is_owner: 1,

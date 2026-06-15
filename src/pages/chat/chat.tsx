@@ -1,5 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import {
+  View,
+  ScrollView,
+  Text,
+  Image,
+  StyleSheet,
+  StatusBar,
+  TextInput,
+  Keyboard,
+  KeyboardEvent,
+  TouchableOpacity,
+  ActionSheetIOS,
+  Alert,
+  Platform,
+} from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -15,6 +29,11 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { ENUM_MESSAGE_CONTENT_TYPE } from '@/types/enum/message';
+import { parseForwardPayload } from '@/types/interface/forward';
+import { buildForwardPayload } from '@/utils/forward';
+import { ForwardCard } from '@/components/forward';
+import MODULES from '@/router/MODULES';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -39,6 +58,45 @@ const ChatPage: React.FC<{}> = () => {
 
   const friendInfo = friendMap[fid];
   const list = messages[fid] || [];
+
+  // 长按消息，弹出转发操作
+  const handleLongPress = (messageHash: string) => {
+    const message = messageMap[messageHash];
+    if (!message) {
+      return;
+    }
+
+    const doForward = () => {
+      // 构建转发载荷，将原始消息和发送者信息传递到转发选择页
+      const senderName = message.is_owner
+        ? currentUser?.nickname || ''
+        : friendInfo?.remark || friendInfo?.nickname || '';
+      const payload = buildForwardPayload(message, senderName);
+      navigation.navigate(MODULES.ForwardPicker, {
+        forwardPayload: payload,
+      });
+    };
+
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ['转发', '取消'],
+          cancelButtonIndex: 1,
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 0) {
+            doForward();
+          }
+        },
+      );
+    } else {
+      // Android: 使用简单的 Alert 替代
+      Alert.alert('消息操作', '', [
+        { text: '取消', style: 'cancel' },
+        { text: '转发', onPress: doForward },
+      ]);
+    }
+  };
 
   // console.log(list, messageMap, currentUser, friendInfo);
 
@@ -120,7 +178,41 @@ const ChatPage: React.FC<{}> = () => {
           if (!message) {
             return null;
           }
-          const { is_owner } = message;
+          const { is_owner, content_type } = message;
+
+          // 渲染消息内容区：转发类型走 ForwardCard，其他走文本
+          const renderContent = () => {
+            if (content_type === ENUM_MESSAGE_CONTENT_TYPE.FORWARD) {
+              const payload = parseForwardPayload(message.content);
+              if (payload) {
+                return <ForwardCard payload={payload} isOwner={!!is_owner} />;
+              }
+              // 解析失败降级为文本
+              return (
+                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
+                  <Text
+                    selectable={true}
+                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                  >
+                    {message.content}
+                  </Text>
+                  <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
+                </View>
+              );
+            }
+            // 普通文本消息
+            return (
+              <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
+                <Text
+                  selectable={true}
+                  style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                >
+                  {message.content}
+                </Text>
+                <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
+              </View>
+            );
+          };
 
           return (
             <View
@@ -137,22 +229,13 @@ const ChatPage: React.FC<{}> = () => {
                   style={styles.chatAvatarImage}
                 />
               </View>
-              <View style={[styles.chatTextWrap, is_owner ? styles.chatMineTextWrap : false]}>
-                {/* <View>
-                    <Text style={styles.chatNameText}>
-                      {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
-                    </Text>
-                  </View> */}
-                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
-                  <Text
-                    selectable={true}
-                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
-                  >
-                    {message.content}
-                  </Text>
-                  <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
-                </View>
-              </View>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onLongPress={() => handleLongPress(hash)}
+                style={[styles.chatTextWrap, is_owner ? styles.chatMineTextWrap : false]}
+              >
+                {renderContent()}
+              </TouchableOpacity>
             </View>
           );
         })}

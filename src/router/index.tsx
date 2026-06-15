@@ -15,6 +15,7 @@ import Register from '@/pages/user/register';
 import Profile from '@/pages/user/profile';
 import ApplyToFriend from '@/pages/chat/applyToFriend';
 import AddFriend from '@/pages/chat/addFriend';
+import ForwardPicker from '@/pages/chat/ForwardPicker';
 
 export default {
   tabBar: {
@@ -113,6 +114,14 @@ export default {
         component: AddFriend,
         options: {
           title: '通过验证',
+          headerShown: false,
+        },
+      },
+      {
+        name: MODULES.ForwardPicker,
+        component: ForwardPicker,
+        options: {
+          title: '选择联系人',
           headerShown: false,
         },
       },

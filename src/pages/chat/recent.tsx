@@ -17,6 +17,8 @@ import {
 import { useDispatch, useSelector } from 'react-redux';
 import { formatTime } from '@/utils';
 import { Friend } from '@/types/interface/user';
+import { ENUM_MESSAGE_CONTENT_TYPE } from '@/types/enum/message';
+import { getForwardPreview } from '@/types/interface/forward';
 import MODULES from '@/router/MODULES';
 import { rpx } from '@/utils/screen';
 import Socket from '@/socket/chat';
@@ -122,7 +124,9 @@ const Recent: React.FC<{}> = () => {
                         </View>
                         <View>
                           <Text style={[styles.contentText, styles.message]} numberOfLines={1}>
-                            {message.content}
+                            {message.content_type === ENUM_MESSAGE_CONTENT_TYPE.FORWARD
+                              ? getForwardPreview(message.content)
+                              : message.content}
                           </Text>
                         </View>
                       </View>

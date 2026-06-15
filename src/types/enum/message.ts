@@ -8,6 +8,7 @@ export enum ENUM_MESSAGE_CONTENT_TYPE {
   AUDIO = 'audio',
   IMAGE = 'image',
   VIDEO = 'video',
+  FORWARD = 'forward',
 }
 
 // socket通信内容类型
