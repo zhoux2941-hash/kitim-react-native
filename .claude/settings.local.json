@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//d/L1/my-worktrees/repo-56/qwen-bench-repo-56-qwen-20260615-130920/**)",
+      "Bash(echo \"$TEMP not found\")",
+      "Bash(echo \"$TMP not found\")",
+      "Bash(echo \"TEMP=$TEMP\")",
+      "Bash(echo \"TMP=$TMP\")",
+      "Bash(echo:*)",
+      "Bash(python3:*)",
+      "Bash(/dev/null:*)",
+      "Bash(wc:*)",
+      "Bash(npx tsc:*)"
+    ]
+  }
+}

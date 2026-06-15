@@ -79,7 +79,15 @@ class Chat {
    * @param options.friendInfo {User} 接收者信息
    * @param options.is_group {boolean} 是否是群消息
    */
-  public async sendMessage(content: string, options: { userInfo: User; friendInfo: Friend; isGroup: boolean }) {
+  public async sendMessage(
+    content: string,
+    options: {
+      userInfo: User;
+      friendInfo: Friend;
+      isGroup: boolean;
+      quote?: { hash: string; content: string; user_id: number };
+    },
+  ) {
     if (!this.socket) {
       return;
     }
@@ -88,7 +96,7 @@ class Chat {
       return;
     }
 
-    const { userInfo, friendInfo, isGroup } = options;
+    const { userInfo, friendInfo, isGroup, quote } = options;
     const message: Message = {
       hash: md5(`${userInfo.id}_${friendInfo.fid}_${+new Date()}`),
       user_id: userInfo.id,
@@ -97,6 +105,12 @@ class Chat {
       content_type: ENUM_MESSAGE_CONTENT_TYPE.TEXT,
       content,
       create_time: +new Date(),
+      // 引用回复字段
+      ...(quote && {
+        quote_hash: quote.hash,
+        quote_content: quote.content,
+        quote_user_id: quote.user_id,
+      }),
     };
     const record: MessageRecord = {
       ...message,

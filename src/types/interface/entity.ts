@@ -13,6 +13,10 @@ export interface Message {
   is_received?: number;
   is_sent?: number;
   status?: number;
+  // 引用回复字段（全部 optional，向后兼容）
+  quote_hash?: string; // 被引用消息的 hash
+  quote_content?: string; // 被引用消息内容快照（降级兜底）
+  quote_user_id?: number; // 被引用消息发送者 ID
 }
 
 export interface MessageRecord extends Message {

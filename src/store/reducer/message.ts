@@ -70,6 +70,10 @@ export const RecoverMessageOnInit = () => {
               create_time: m.create_time,
               status: m.status,
               is_owner: m.is_owner,
+              // 引用回复字段
+              quote_hash: m.quote_hash ?? undefined,
+              quote_content: m.quote_content ?? undefined,
+              quote_user_id: m.quote_user_id ?? undefined,
             };
             messageMap[temp.hash] = temp;
             return temp.hash;
