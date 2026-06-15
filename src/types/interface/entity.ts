@@ -12,6 +12,8 @@ export interface Message {
   create_time: number;
   is_received?: number;
   is_sent?: number;
+  is_read?: 0 | 1;
+  /** @deprecated 未定义语义的遗留字段，请勿使用 */
   status?: number;
 }
 

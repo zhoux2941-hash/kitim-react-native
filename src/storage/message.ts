@@ -2,7 +2,7 @@ import Realm from 'realm';
 import { MessageRecord } from '@/types/interface/entity';
 import Storage from './base';
 
-export type Message = Omit<MessageRecord, 'id' | 'user_id' | 'dist_id'> & {
+export type Message = Omit<MessageRecord, 'user_id' | 'dist_id'> & {
   uid: number; // 所属用户
   fid: number;
 };
@@ -21,6 +21,35 @@ class MessageStorage extends Storage {
         .filtered(`uid = ${uid} AND fid = ${fid} LIMIT (${limit})`)
         .sorted('create_time');
       return messages as any;
+    });
+  }
+
+  /**
+   * 获取某会话中未读消息的服务器 ID 列表
+   * @param uid 当前用户 ID
+   * @param fid 对方用户 ID
+   * @returns 有服务器 id 的未读消息 id 数组
+   */
+  getUnreadMessageIds(uid: number, fid: number): Promise<number[]> {
+    return this.query((realm) => {
+      const messages = realm
+        .objects<{ id: number | null; is_owner: number; is_read: number | null }>('Message')
+        .filtered(`uid = ${uid} AND fid = ${fid} AND is_owner = 0 AND (is_read = null OR is_read = 0)`);
+      return messages.filter((m) => m.id != null).map((m) => m.id as number);
+    });
+  }
+
+  /**
+   * 批量将消息标记为已读并持久化
+   */
+  markMessagesRead(hashes: string[]) {
+    this.query((realm) => {
+      hashes.forEach((hash) => {
+        const existing = realm.objectForPrimaryKey<{ is_read: number }>('Message', hash);
+        if (existing) {
+          existing.is_read = 1;
+        }
+      });
     });
   }
 

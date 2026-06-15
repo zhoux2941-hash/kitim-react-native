@@ -8,13 +8,34 @@ import { rpx } from '@/utils/screen';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   MessageState,
-  RESET_CHAT_UNREAD_NUMBER,
+  MARK_CHAT_MESSAGES_READ,
   UPDATE_CURRENT_CHAT_USER,
   RECLAIM_USER_MESSAGE,
 } from '@/store/reducer/message';
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { MessageRecord } from '@/types/interface/entity';
+
+/**
+ * 根据消息状态字段推导发送方视角的显示文案
+ * 仅在 is_owner = 1 的消息上使用
+ */
+function getMessageStatusText(message: MessageRecord): string | null {
+  if (!message.is_owner) {
+    return null;
+  }
+  if (message.is_read === 1) {
+    return '已读';
+  }
+  if (message.is_received === 1) {
+    return '已送达';
+  }
+  if (message.is_sent === 1) {
+    return '已发送';
+  }
+  return '发送中';
+}
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -47,8 +68,8 @@ const ChatPage: React.FC<{}> = () => {
       navigation.setOptions({
         title: title,
       });
-    // 重置未读消息
-    dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: currentUser?.id } });
+    // 标记该会话消息为已读 + 清零未读数
+    dispatch({ type: MARK_CHAT_MESSAGES_READ, payload: { fid, currentUserId: currentUser?.id } });
     // 设置当前用户为在聊用户
     dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: fid } });
 
@@ -152,6 +173,16 @@ const ChatPage: React.FC<{}> = () => {
                   </Text>
                   <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
                 </View>
+                {is_owner && (
+                  <Text
+                    style={[
+                      styles.chatStatusText,
+                      message.is_read === 1 && styles.chatStatusRead,
+                    ]}
+                  >
+                    {getMessageStatusText(message)}
+                  </Text>
+                )}
               </View>
             </View>
           );
@@ -268,6 +299,14 @@ const styles = StyleSheet.create({
   },
   chatMineContentText: {
     color: color.color_text_base_inverse,
+  },
+  chatStatusText: {
+    fontSize: rpx(11),
+    color: color.color_text_disabled,
+    marginTop: rpx(2),
+  },
+  chatStatusRead: {
+    color: color.color_link,
   },
   chatBubble: {
     position: 'absolute',

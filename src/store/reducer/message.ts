@@ -24,8 +24,9 @@ const initialState: MessageState = {
 const USER_CHAT_MESSAGE_LIMIT = 50;
 
 export const UPDATE_MESSAGE_LIST = 'MESSAGE/UPDATE_MESSAGE_LIST';
-export const RESET_CHAT_UNREAD_NUMBER = 'MESSAGE/RESET_CHAT_UNREAD_NUMBER';
+export const MARK_CHAT_MESSAGES_READ = 'MESSAGE/MARK_CHAT_MESSAGES_READ';
 export const UPDATE_MESSAGE_SENDING_STATUS = 'MESSAGE/UPDATE_MESSAGE_SENDING_STATUS';
+export const UPDATE_MESSAGE_READ_STATUS = 'MESSAGE/UPDATE_MESSAGE_READ_STATUS';
 export const UPDATE_CURRENT_CHAT_USER = 'MESSAGE/UPDATE_CURRENT_CHAT_USER';
 export const INIT_MESSAGE_STORE = 'MESSAGE/INIT_MESSAGE_STORE';
 export const RECLAIM_USER_MESSAGE = 'MESSAGE/RECLAIM_USER_MESSAGE';
@@ -59,6 +60,7 @@ export const RecoverMessageOnInit = () => {
         if (data && data.length) {
           messages[fid] = data.map((m) => {
             const temp: MessageRecord = {
+              id: m.id,
               hash: m.hash,
               user_id: m.is_owner ? m.uid : m.fid,
               dist_id: m.is_owner ? m.fid : m.uid,
@@ -67,6 +69,7 @@ export const RecoverMessageOnInit = () => {
               content: m.content,
               is_received: m.is_received,
               is_sent: m.is_sent,
+              is_read: m.is_read,
               create_time: m.create_time,
               status: m.status,
               is_owner: m.is_owner,
@@ -93,7 +96,7 @@ export const GetUnreadMessage = () => {
     if (res && res.errno === 200) {
       await dispatch({
         type: UPDATE_MESSAGE_LIST,
-        payload: { list: res.data, isRead: false, currentUserId: user.currentUser.id },
+        payload: { list: res.data, currentUserId: user.currentUser.id },
       });
       return { success: true, errmsg: '' };
     }
@@ -106,10 +109,12 @@ export default (state = initialState, action: IAction) => {
   switch (type) {
     case UPDATE_MESSAGE_LIST:
       return updateMessageList(state, payload);
-    case RESET_CHAT_UNREAD_NUMBER:
-      return resetChatUnreadNumber(state, payload);
+    case MARK_CHAT_MESSAGES_READ:
+      return markChatMessagesRead(state, payload);
     case UPDATE_MESSAGE_SENDING_STATUS:
       return updateMessageSendingStatus(state, payload);
+    case UPDATE_MESSAGE_READ_STATUS:
+      return updateMessageReadStatus(state, payload);
     case RECLAIM_USER_MESSAGE:
       return reclaimUserMessage(state, payload);
     default: {
@@ -120,15 +125,13 @@ export default (state = initialState, action: IAction) => {
 
 /**
  * 处理收到的消息
- * @param state
- * @param payload
+ * 通过 item.is_owner 判断是否为自己的消息，不再依赖外部 isRead 参数
  */
 function updateMessageList(state: MessageState, payload: any) {
   const {
     list,
-    isRead = false,
     currentUserId,
-  }: { list: MessageRecord[]; isRead: boolean; currentUserId: number } = payload;
+  }: { list: MessageRecord[]; currentUserId: number } = payload;
 
   const { messages, recent, messageMap, currentChatUserId } = state;
   let { totalMessage } = state;
@@ -143,7 +146,8 @@ function updateMessageList(state: MessageState, payload: any) {
     const fid = item.is_owner ? item.dist_id : item.user_id;
     const uid = item.is_owner ? item.user_id : item.dist_id;
     const isCurrentChatUser = currentChatUserId === +fid;
-    const shouldUpdateUnread = !isRead && !isCurrentChatUser;
+    // 只有对方发来的消息、且当前不在该聊天窗口，才计为未读
+    const shouldUpdateUnread = !item.is_owner && !isCurrentChatUser;
 
     item.is_received = 1;
     item.id && ids.push(item.id);
@@ -200,36 +204,67 @@ function updateMessageList(state: MessageState, payload: any) {
 }
 
 /**
- * 将某个对话的未读数置为零
- * @param state
- * @param payload
+ * 进入聊天时：标记该会话所有消息为已读 + 清零未读数
+ * 同时通知服务器（PUT /message/status { is_read: 1 }）
  */
-function resetChatUnreadNumber(state: MessageState, payload: any) {
+function markChatMessagesRead(state: MessageState, payload: any) {
   const { fid, currentUserId }: { fid: number; currentUserId: number } = payload;
-  let { totalMessage, recent } = state;
+  let { totalMessage, recent, messageMap } = state;
+  const hashes = state.messages[fid] || [];
+
+  // 收集该会话中对方发来的、尚未标记已读的消息
+  const ids: number[] = [];
+  const readHashes: string[] = [];
+  hashes.forEach((hash) => {
+    const msg = messageMap[hash];
+    if (msg && !msg.is_owner && msg.is_read !== 1) {
+      msg.is_read = 1;
+      readHashes.push(hash);
+      if (msg.id) {
+        ids.push(msg.id);
+      }
+    }
+  });
+
+  // 通知服务器已读
+  if (ids.length > 0) {
+    UpdateRemoteMessageStatus(ids, { is_read: 1 });
+  }
+
+  // 持久化已读状态到 Realm
+  if (readHashes.length > 0) {
+    MessageStorage.markMessagesRead(readHashes);
+  }
+
+  // 清零该会话未读数
   const index = recent.findIndex((i) => i.fid === fid);
   if (index !== -1) {
     totalMessage -= recent[index].unreadNumber;
     recent[index].unreadNumber = 0;
   }
   RecentMessageStorage.saveData(currentUserId, recent);
+
   return {
     ...state,
     totalMessage,
     recent: [...recent],
+    messageMap: { ...messageMap },
   };
 }
 
 /**
- * 更新本地消息已发送状态
- * @param state
- * @param payload
+ * 更新本地消息已发送状态（服务器确认）
  */
 function updateMessageSendingStatus(state: MessageState, payload: any) {
   const { hash, succeeded }: { fid: number; hash: string; succeeded: boolean } = payload;
   const { messageMap } = state;
   if (messageMap[hash] && succeeded) {
     messageMap[hash].is_sent = 1;
+    // 持久化到 Realm
+    const msg = messageMap[hash];
+    const fid = msg.is_owner ? msg.dist_id : msg.user_id;
+    const uid = msg.is_owner ? msg.user_id : msg.dist_id;
+    MessageStorage.saveMessage({ ...msg, fid, uid } as Message, true);
   }
   return {
     ...state,
@@ -238,9 +273,40 @@ function updateMessageSendingStatus(state: MessageState, payload: any) {
 }
 
 /**
+ * 处理 socket 回传的消息状态更新（对方已接收 / 已读）
+ */
+function updateMessageReadStatus(state: MessageState, payload: any) {
+  const { hashes, is_received, is_read }: { hashes: string[]; is_received?: 0 | 1; is_read?: 0 | 1 } = payload;
+  const { messageMap } = state;
+  if (!hashes || !hashes.length) {
+    return state;
+  }
+
+  hashes.forEach((hash: string) => {
+    const msg = messageMap[hash];
+    if (!msg) {
+      return;
+    }
+    if (is_received !== undefined) {
+      msg.is_received = is_received;
+    }
+    if (is_read !== undefined) {
+      msg.is_read = is_read;
+    }
+    // 持久化到 Realm
+    const fid = msg.is_owner ? msg.dist_id : msg.user_id;
+    const uid = msg.is_owner ? msg.user_id : msg.dist_id;
+    MessageStorage.saveMessage({ ...msg, fid, uid } as Message, true);
+  });
+
+  return {
+    ...state,
+    messageMap: { ...messageMap },
+  };
+}
+
+/**
  * 用户退出界面时，回收消息列表中超过50条部分，优化性能
- * @param state
- * @param payload
  */
 function reclaimUserMessage(state: MessageState, payload: any) {
   const { fid }: { fid: number } = payload;

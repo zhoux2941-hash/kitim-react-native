@@ -30,6 +30,7 @@ const MessageSchema = {
   name: 'Message',
   primaryKey: 'hash',
   properties: {
+    id: { type: 'int', optional: true },
     uid: { type: 'int', indexed: true },
     fid: { type: 'int', indexed: true },
     hash: { type: 'string', indexed: true },
@@ -39,6 +40,7 @@ const MessageSchema = {
     create_time: { type: 'int' },
     is_received: { type: 'int', optional: true },
     is_sent: { type: 'int', optional: true },
+    is_read: { type: 'int', optional: true },
     status: { type: 'int', optional: true },
     is_owner: { type: 'int' },
   },
@@ -56,7 +58,7 @@ const RecentMessageSchema = {
 export default class Storage {
   private realm!: Realm;
   private schema: (ObjectClass | ObjectSchema)[] = [FriendSchema, UserFriendSchema, MessageSchema, RecentMessageSchema];
-  private version: number = 11;
+  private version: number = 12;
 
   constructor() {
     this.init();

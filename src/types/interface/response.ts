@@ -9,9 +9,17 @@ export interface CHAT_MESSAGE {
   messages: MessageRecord[];
 }
 
+// MESSAGE_STATUS_CONFIRM / MESSAGE_STATUS_UPDATE 的 data 载荷
+export interface MESSAGE_STATUS_PAYLOAD {
+  hashes: string[]; // 受影响的消息 hash
+  reader_id: number; // 阅读者/接收者 ID
+  is_received?: 0 | 1;
+  is_read?: 0 | 1;
+}
+
 export interface RESPONSE_MESSAGE {
   status: ENUM_MESSAGE_RESPONSE_STATUS;
-  data: any;
+  data: MESSAGE_STATUS_PAYLOAD;
 }
 
 // SOCKET统一返回内容

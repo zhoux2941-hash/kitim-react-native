@@ -7,7 +7,7 @@ import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interfa
 import { Friend, User } from '@/types/interface/user';
 import { Message, MessageRecord } from '@/types/interface/entity';
 import Store from '@/store';
-import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
+import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST, UPDATE_MESSAGE_READ_STATUS } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
 
 const { ws } = config;
@@ -50,6 +50,9 @@ class Chat {
             break;
           case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_STATUS_CONFIRM:
             this.onConfirmMessage(data.message as RESPONSE_MESSAGE);
+            break;
+          case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_STATUS_UPDATE:
+            this.onMessageStatusUpdate(data.message as RESPONSE_MESSAGE);
             break;
         }
       });
@@ -106,16 +109,27 @@ class Chat {
 
     Store.dispatch({
       type: UPDATE_MESSAGE_LIST,
-      payload: { list: [record], isRead: true, currentUserId: this.userInfo.id },
+      payload: { list: [record], currentUserId: this.userInfo.id },
     });
   }
 
   /**
-   * 消息确认，确认消息已被接收，并更新消息ID
+   * 消息确认，确认消息已被服务器接收，并更新消息ID
    * @param message { RESPONSE_MESSAGE } 收到的消息
    */
   public async onConfirmMessage(message: RESPONSE_MESSAGE) {
     Store.dispatch({ type: UPDATE_MESSAGE_SENDING_STATUS, payload: message });
+  }
+
+  /**
+   * 消息状态更新：对方已接收 / 已读
+   * @param message { RESPONSE_MESSAGE } 服务器转发的状态变更
+   */
+  public async onMessageStatusUpdate(message: RESPONSE_MESSAGE) {
+    const { data } = message;
+    if (data && data.hashes) {
+      Store.dispatch({ type: UPDATE_MESSAGE_READ_STATUS, payload: data });
+    }
   }
 }
 
