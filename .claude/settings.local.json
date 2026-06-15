@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(yarn lint:*)",
+      "Bash(npm -v)",
+      "Bash(ls node_modules/.bin/eslint*)",
+      "Bash(ls node_modules/.bin/tsc*)"
+    ]
+  }
+}

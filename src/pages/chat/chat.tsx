@@ -1,5 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  ScrollView,
+  Text,
+  Image,
+  StyleSheet,
+  StatusBar,
+  TextInput,
+  Keyboard,
+  KeyboardEvent,
+  TouchableOpacity,
+} from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -15,6 +26,41 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { ENUM_MESSAGE_CONTENT_TYPE } from '@/types/enum/message';
+import { resolveImageUrl } from '@/utils';
+import useCachedImage from '@/hooks/useCachedImage';
+import CachedImage from '@/components/ui/CachedImage';
+import ImagePreview, { PreviewImage } from '@/components/ui/ImagePreview';
+
+const THUMB_MAX_W = rpx(160);
+const THUMB_MAX_H = rpx(220);
+const THUMB_MIN = rpx(80);
+const THUMB_DEFAULT = rpx(120);
+
+/**
+ * 聊天列表中的图片气泡：按真实宽高比约束缩略图尺寸，点击打开全屏预览。
+ */
+const ChatImageBubble: React.FC<{ url: string; onPress: () => void }> = ({ url, onPress }) => {
+  const { size } = useCachedImage(url);
+  let width = THUMB_DEFAULT;
+  let height = THUMB_DEFAULT;
+  if (size && size.width > 0 && size.height > 0) {
+    const ratio = size.width / size.height;
+    if (ratio >= 1) {
+      width = THUMB_MAX_W;
+      height = Math.max(THUMB_MIN, THUMB_MAX_W / ratio);
+    } else {
+      height = THUMB_MAX_H;
+      width = Math.max(THUMB_MIN, THUMB_MAX_H * ratio);
+    }
+  }
+
+  return (
+    <TouchableOpacity activeOpacity={0.9} onPress={onPress}>
+      <CachedImage url={url} style={{ width, height, borderRadius: rpx(6) }} resizeMode="cover" />
+    </TouchableOpacity>
+  );
+};
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -23,6 +69,7 @@ const ChatPage: React.FC<{}> = () => {
   const [messageText, setMessageText] = useState('');
   const [inputHeight, setInputHeight] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [preview, setPreview] = useState<{ visible: boolean; index: number }>({ visible: false, index: 0 });
 
   const dispatch = useDispatch();
   const statusBarHeight = StatusBar.currentHeight || 0;
@@ -39,6 +86,24 @@ const ChatPage: React.FC<{}> = () => {
 
   const friendInfo = friendMap[fid];
   const list = messages[fid] || [];
+
+  // 当前对话的图片消息（有序），用于全屏预览的左右滑动切换
+  const imageList: PreviewImage[] = useMemo(
+    () =>
+      list
+        .filter((hash) => messageMap[hash]?.content_type === ENUM_MESSAGE_CONTENT_TYPE.IMAGE)
+        .map((hash) => ({ hash, url: resolveImageUrl(messageMap[hash].content) })),
+    [list, messageMap],
+  );
+
+  const openPreview = (hash: string) => {
+    const index = imageList.findIndex((img) => img.hash === hash);
+    if (index >= 0) {
+      setPreview({ visible: true, index });
+    }
+  };
+
+  const closePreview = () => setPreview({ visible: false, index: 0 });
 
   // console.log(list, messageMap, currentUser, friendInfo);
 
@@ -143,15 +208,21 @@ const ChatPage: React.FC<{}> = () => {
                       {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
                     </Text>
                   </View> */}
-                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
-                  <Text
-                    selectable={true}
-                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
-                  >
-                    {message.content}
-                  </Text>
-                  <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
-                </View>
+                {message.content_type === ENUM_MESSAGE_CONTENT_TYPE.IMAGE ? (
+                  <View style={styles.imageBubble}>
+                    <ChatImageBubble url={resolveImageUrl(message.content)} onPress={() => openPreview(hash)} />
+                  </View>
+                ) : (
+                  <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
+                    <Text
+                      selectable={true}
+                      style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                    >
+                      {message.content}
+                    </Text>
+                    <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
+                  </View>
+                )}
               </View>
             </View>
           );
@@ -189,6 +260,7 @@ const ChatPage: React.FC<{}> = () => {
           )}
         </View>
       </View>
+      <ImagePreview visible={preview.visible} images={imageList} index={preview.index} onClose={closePreview} />
     </View>
   );
 };
@@ -268,6 +340,9 @@ const styles = StyleSheet.create({
   },
   chatMineContentText: {
     color: color.color_text_base_inverse,
+  },
+  imageBubble: {
+    marginTop: rpx(5),
   },
   chatBubble: {
     position: 'absolute',

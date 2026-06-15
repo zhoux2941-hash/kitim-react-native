@@ -3,6 +3,8 @@
   package="com.kitim">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 保存图片到相册（Android 9 及以下需要） -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <application
       android:name=".MainApplication"
