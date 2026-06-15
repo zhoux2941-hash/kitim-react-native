@@ -3,6 +3,7 @@ import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboa
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
+import { TouchableWithoutFeedback } from 'react-native-gesture-handler';
 import color from '@/components/library/style';
 import { rpx } from '@/utils/screen';
 import { useDispatch, useSelector } from 'react-redux';
@@ -15,6 +16,9 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { MessageRecord } from '@/types/interface/entity';
+import { buildForwardEnvelope, getDisplayContent } from '@/utils/message';
+import MODULES from '@/router/MODULES';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -105,6 +109,14 @@ const ChatPage: React.FC<{}> = () => {
     setInputHeight(0);
   };
 
+  const goForward = (message: MessageRecord) => {
+    if (!currentUser || !friendInfo) {
+      return;
+    }
+    const envelope = buildForwardEnvelope(message, { currentUser, friend: friendInfo });
+    navigation.navigate(MODULES.ForwardPicker, { payload: envelope });
+  };
+
   return (
     <View style={styles.main}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFF" />
@@ -121,6 +133,7 @@ const ChatPage: React.FC<{}> = () => {
             return null;
           }
           const { is_owner } = message;
+          const display = getDisplayContent(message);
 
           return (
             <View
@@ -143,15 +156,22 @@ const ChatPage: React.FC<{}> = () => {
                       {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
                     </Text>
                   </View> */}
-                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
-                  <Text
-                    selectable={true}
-                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
-                  >
-                    {message.content}
-                  </Text>
-                  <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
-                </View>
+                <TouchableWithoutFeedback onLongPress={() => goForward(message)}>
+                  <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
+                    {display.isForward && display.from && (
+                      <Text style={[styles.forwardFrom, is_owner ? styles.chatMineContentText : false]}>
+                        转发自 {display.from.nickname}
+                      </Text>
+                    )}
+                    <Text
+                      selectable={true}
+                      style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                    >
+                      {display.body}
+                    </Text>
+                    <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
+                  </View>
+                </TouchableWithoutFeedback>
               </View>
             </View>
           );
@@ -265,6 +285,11 @@ const styles = StyleSheet.create({
   chatContentText: {
     color: color.color_text_paragraph,
     fontSize: rpx(16),
+  },
+  forwardFrom: {
+    fontSize: rpx(12),
+    color: color.lightGray,
+    marginBottom: rpx(4),
   },
   chatMineContentText: {
     color: color.color_text_base_inverse,

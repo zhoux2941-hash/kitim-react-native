@@ -8,6 +8,7 @@ export enum ENUM_MESSAGE_CONTENT_TYPE {
   AUDIO = 'audio',
   IMAGE = 'image',
   VIDEO = 'video',
+  FORWARD = 'forward', // 转发消息：content 为 ForwardEnvelope 的 JSON 串
 }
 
 // socket通信内容类型

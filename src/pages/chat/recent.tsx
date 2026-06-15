@@ -16,6 +16,7 @@ import {
 } from '@/store/reducer/user';
 import { useDispatch, useSelector } from 'react-redux';
 import { formatTime } from '@/utils';
+import { getDisplayContent } from '@/utils/message';
 import { Friend } from '@/types/interface/user';
 import MODULES from '@/router/MODULES';
 import { rpx } from '@/utils/screen';
@@ -122,7 +123,7 @@ const Recent: React.FC<{}> = () => {
                         </View>
                         <View>
                           <Text style={[styles.contentText, styles.message]} numberOfLines={1}>
-                            {message.content}
+                            {getDisplayContent(message).preview}
                           </Text>
                         </View>
                       </View>
