@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent, Alert, TouchableOpacity } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -11,6 +11,7 @@ import {
   RESET_CHAT_UNREAD_NUMBER,
   UPDATE_CURRENT_CHAT_USER,
   RECLAIM_USER_MESSAGE,
+  RecallMessageAction,
 } from '@/store/reducer/message';
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
@@ -105,6 +106,32 @@ const ChatPage: React.FC<{}> = () => {
     setInputHeight(0);
   };
 
+  const handleRecall = (hash: string) => {
+    const message = messageMap[hash];
+    if (!message) return;
+
+    // 只能撤回自己发的消息
+    if (!message.is_owner) return;
+
+    // 检查是否在2分钟内
+    const elapsed = Date.now() - message.create_time;
+    if (elapsed > 120000) {
+      Alert.alert('提示', '已超过2分钟，无法撤回消息');
+      return;
+    }
+
+    Alert.alert('撤回消息', '确定撤回这条消息吗？', [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '撤回',
+        style: 'destructive',
+        onPress: () => {
+          dispatch(RecallMessageAction(hash) as any);
+        },
+      },
+    ]);
+  };
+
   return (
     <View style={styles.main}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFF" />
@@ -120,7 +147,21 @@ const ChatPage: React.FC<{}> = () => {
           if (!message) {
             return null;
           }
-          const { is_owner } = message;
+          const { is_owner, is_recalled } = message;
+
+          // 已撤回的消息显示
+          if (is_recalled === 1) {
+            return (
+              <View
+                style={[styles.chatItem, styles.chatRecalled, index === 0 && styles.chatFirstItem]}
+                key={hash}
+              >
+                <Text style={styles.chatRecalledText}>
+                  {is_owner ? '你撤回了一条消息' : '对方撤回了一条消息'}
+                </Text>
+              </View>
+            );
+          }
 
           return (
             <View
@@ -138,18 +179,27 @@ const ChatPage: React.FC<{}> = () => {
                 />
               </View>
               <View style={[styles.chatTextWrap, is_owner ? styles.chatMineTextWrap : false]}>
-                {/* <View>
-                    <Text style={styles.chatNameText}>
-                      {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
-                    </Text>
-                  </View> */}
                 <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
-                  <Text
-                    selectable={true}
-                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
-                  >
-                    {message.content}
-                  </Text>
+                  {is_owner ? (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onLongPress={() => handleRecall(hash)}
+                    >
+                      <Text
+                        selectable={true}
+                        style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                      >
+                        {message.content}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text
+                      selectable={true}
+                      style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                    >
+                      {message.content}
+                    </Text>
+                  )}
                   <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
                 </View>
               </View>
@@ -213,6 +263,15 @@ const styles = StyleSheet.create({
   },
   chatFirstItem: {
     marginTop: rpx(15),
+  },
+  chatRecalled: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  chatRecalledText: {
+    color: color.color_text_disabled,
+    fontSize: rpx(12),
+    fontStyle: 'italic',
   },
   chatMine: {
     flex: 1,

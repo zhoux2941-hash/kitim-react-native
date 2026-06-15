@@ -38,6 +38,16 @@ class MessageStorage extends Storage {
       user && realm.delete(user);
     });
   }
+
+  recallMessage(hash: string) {
+    return this.query(async (realm) => {
+      const msg = await this.getMessage(hash);
+      if (msg) {
+        (msg as any).is_recalled = 1;
+        (msg as any).content = '';
+      }
+    });
+  }
 }
 
 export default new MessageStorage();

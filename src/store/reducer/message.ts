@@ -3,7 +3,9 @@ import { IAction } from '@/types/interface/redux';
 import { MessageRecord } from '@/types/interface/entity';
 import MessageStorage, { Message } from '@/storage/message';
 import RecentMessageStorage from '@/storage/recentMessage';
-import { GetUserUnreadMessage, UpdateRemoteMessageStatus } from '@/service';
+import { GetUserUnreadMessage, UpdateRemoteMessageStatus, RecallMessage } from '@/service';
+import Chat from '@/socket/chat';
+import { Toast } from '@ant-design/react-native';
 
 export interface MessageState {
   totalMessage: number;
@@ -29,6 +31,7 @@ export const UPDATE_MESSAGE_SENDING_STATUS = 'MESSAGE/UPDATE_MESSAGE_SENDING_STA
 export const UPDATE_CURRENT_CHAT_USER = 'MESSAGE/UPDATE_CURRENT_CHAT_USER';
 export const INIT_MESSAGE_STORE = 'MESSAGE/INIT_MESSAGE_STORE';
 export const RECLAIM_USER_MESSAGE = 'MESSAGE/RECLAIM_USER_MESSAGE';
+export const RECALL_MESSAGE = 'MESSAGE/RECALL_MESSAGE';
 
 // 退出时，清空所有数据
 export const ResetMessageStore = async (dispatch: Dispatch) => {
@@ -70,6 +73,7 @@ export const RecoverMessageOnInit = () => {
               create_time: m.create_time,
               status: m.status,
               is_owner: m.is_owner,
+              is_recalled: (m as any).is_recalled || 0,
             };
             messageMap[temp.hash] = temp;
             return temp.hash;
@@ -101,6 +105,44 @@ export const GetUnreadMessage = () => {
   };
 };
 
+// 撤回消息：2分钟内可撤回，同时更新服务端、对方客户端、本地存储
+export const RecallMessageAction = (hash: string) => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { message } = getState();
+    const msg: MessageRecord = message.messageMap[hash];
+    if (!msg) {
+      Toast.fail('消息不存在');
+      return { success: false, errmsg: '消息不存在' };
+    }
+
+    // 检查是否在2分钟内
+    const elapsed = Date.now() - msg.create_time;
+    if (elapsed > 120000) {
+      Toast.fail('超过2分钟无法撤回');
+      return { success: false, errmsg: '超过撤回时限' };
+    }
+
+    // 1. 调用服务端 API 撤回
+    const res = await RecallMessage(hash);
+    if (!res || res.errno !== 200) {
+      Toast.fail('撤回失败');
+      return { success: false, errmsg: res?.errmsg || '撤回失败' };
+    }
+
+    // 2. 通过 Socket 通知对方客户端
+    Chat.recallMessage(hash, msg.dist_id);
+
+    // 3. 更新本地 Redux + Realm
+    dispatch({
+      type: RECALL_MESSAGE,
+      payload: { hash, sender_id: msg.user_id, currentUserId: msg.user_id },
+    });
+
+    Toast.success('撤回成功');
+    return { success: true, errmsg: '' };
+  };
+};
+
 export default (state = initialState, action: IAction) => {
   const { type, payload } = action;
   switch (type) {
@@ -112,6 +154,8 @@ export default (state = initialState, action: IAction) => {
       return updateMessageSendingStatus(state, payload);
     case RECLAIM_USER_MESSAGE:
       return reclaimUserMessage(state, payload);
+    case RECALL_MESSAGE:
+      return recallMessage(state, payload);
     default: {
       return { ...state, ...payload };
     }
@@ -257,5 +301,43 @@ function reclaimUserMessage(state: MessageState, payload: any) {
     ...state,
     messageMap: { ...messageMap },
     messages: { ...messages },
+  };
+}
+
+/**
+ * 撤回消息：更新 Redux 内存状态 + Realm 本地存储
+ * @param state
+ * @param payload
+ */
+function recallMessage(state: MessageState, payload: any) {
+  const { hash }: { hash: string; sender_id: number; currentUserId: number } = payload;
+  const { messageMap, recent } = state;
+
+  if (!messageMap[hash]) {
+    return state;
+  }
+
+  // 更新内存中的消息状态：标记已撤回、清空内容
+  messageMap[hash] = {
+    ...messageMap[hash],
+    is_recalled: 1,
+    content: '',
+  };
+
+  // 同步更新 Realm 本地存储
+  MessageStorage.recallMessage(hash);
+
+  // 如果撤回的消息是最近联系人列表的最后一条消息，更新预览
+  const updatedRecent = recent.map((item) => {
+    if (item.last_message === hash) {
+      return { ...item, last_message: hash };
+    }
+    return item;
+  });
+
+  return {
+    ...state,
+    messageMap: { ...messageMap },
+    recent: [...updatedRecent],
   };
 }

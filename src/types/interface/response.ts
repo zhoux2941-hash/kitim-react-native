@@ -9,6 +9,13 @@ export interface CHAT_MESSAGE {
   messages: MessageRecord[];
 }
 
+// 撤回消息通知
+export interface RECALL_MESSAGE {
+  hash: string; // 被撤回消息的 hash
+  sender_id: number; // 撤回操作人 ID
+  receive_id: number; // 消息对方 ID
+}
+
 export interface RESPONSE_MESSAGE {
   status: ENUM_MESSAGE_RESPONSE_STATUS;
   data: any;
@@ -17,5 +24,5 @@ export interface RESPONSE_MESSAGE {
 // SOCKET统一返回内容
 export interface SOCKET_RESPONSE {
   message_type: ENUM_SOCKET_MESSAGE_TYPE;
-  message: CHAT_MESSAGE | RESPONSE_MESSAGE;
+  message: CHAT_MESSAGE | RESPONSE_MESSAGE | RECALL_MESSAGE;
 }

@@ -3,11 +3,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import md5 from 'md5';
 import config from '@/config';
 import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_SOCKET_MESSAGE_TYPE } from '@/types/enum/message';
-import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
+import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE, RECALL_MESSAGE } from '@/types/interface/response';
 import { Friend, User } from '@/types/interface/user';
 import { Message, MessageRecord } from '@/types/interface/entity';
 import Store from '@/store';
-import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
+import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST, RECALL_MESSAGE as RECALL_MESSAGE_ACTION } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
 
 const { ws } = config;
@@ -50,6 +50,9 @@ class Chat {
             break;
           case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_STATUS_CONFIRM:
             this.onConfirmMessage(data.message as RESPONSE_MESSAGE);
+            break;
+          case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_RECALL:
+            this.onRecallMessage(data.message as RECALL_MESSAGE);
             break;
         }
       });
@@ -116,6 +119,29 @@ class Chat {
    */
   public async onConfirmMessage(message: RESPONSE_MESSAGE) {
     Store.dispatch({ type: UPDATE_MESSAGE_SENDING_STATUS, payload: message });
+  }
+
+  /**
+   * 发送撤回消息请求
+   * @param hash {string} 要撤回的消息 hash
+   * @param distId {number} 消息对方 ID
+   */
+  public async recallMessage(hash: string, distId: number) {
+    if (!this.socket) {
+      return;
+    }
+    this.socket.emit('recall', { hash, dist_id: distId });
+  }
+
+  /**
+   * 接收到撤回消息通知
+   * @param data { RECALL_MESSAGE } 撤回消息数据
+   */
+  public async onRecallMessage(data: RECALL_MESSAGE) {
+    Store.dispatch({
+      type: RECALL_MESSAGE_ACTION,
+      payload: { hash: data.hash, sender_id: data.sender_id, currentUserId: this.userInfo.id },
+    });
   }
 }
 
