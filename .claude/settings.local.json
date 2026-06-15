@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find . -type f \\\\\\(-name *.swift -o -name *.kt -o -name *.java -o -name *.ts -o -name *.js -o -name *.dart -o -name *.py -o -name *.go -o -name *.rs \\\\\\))",
+      "Bash(find . -type f -name *.swift -o -name *.kt -o -name *.java -o -name *.ts -o -name *.js -o -name *.dart -o -name *.py -o -name *.go -o -name *.rs -o -name *.m -o -name *.h -o -name *.cpp -o -name *.c)",
+      "Bash(npx tsc:*)",
+      "Bash(node -e \"try { require\\(''typescript''\\); console.log\\(''found''\\); } catch\\(e\\) { console.log\\(''not found''\\); }\")",
+      "Bash(ls node_modules/.bin/tsc*)"
+    ]
+  }
+}

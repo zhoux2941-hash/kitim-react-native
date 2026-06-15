@@ -1,8 +1,10 @@
 import Realm from 'realm';
 import Storage from './base';
 
+type RecentItem = { fid: number; last_message: string; unreadNumber: number; unreadHashes?: string[] };
+
 class RecentMessageStorage extends Storage {
-  getData(uid: number): Promise<{ fid: number; last_message: string; unreadNumber: number }[]> {
+  getData(uid: number): Promise<RecentItem[]> {
     return this.query((realm) => {
       const dataList = realm.objects('RecentMessage');
       const data = dataList.filtered(`uid = ${uid}`);
@@ -13,7 +15,7 @@ class RecentMessageStorage extends Storage {
     });
   }
 
-  saveData(uid: number, data: { fid: number; last_message: string; unreadNumber: number }[]) {
+  saveData(uid: number, data: RecentItem[]) {
     this.query((realm) => {
       realm.create('RecentMessage', { uid, data: JSON.stringify(data) }, Realm.UpdateMode.All);
     });

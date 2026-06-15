@@ -6,7 +6,7 @@ import { ScrollView, TouchableWithoutFeedback } from 'react-native-gesture-handl
 import SearchBar from '@/components/ui/SearchBar';
 import Header from '@/components/ui/Header';
 import color from '@/components/library/style';
-import { RecoverMessageOnInit, GetUnreadMessage, MessageState } from '@/store/reducer/message';
+import { RecoverMessageOnInit, GetUnreadMessage, MessageState, SYNC_UNREAD_FROM_SERVER } from '@/store/reducer/message';
 import {
   AutoLogin,
   GetUserFriendList,
@@ -32,6 +32,7 @@ const Recent: React.FC<{}> = () => {
   const messageMap = useSelector((state: { message: MessageState }) => state.message.messageMap);
   const totalMessage = useSelector((state: { message: MessageState }) => state.message.totalMessage);
   const friendMap = useSelector((state: { user: UserState }) => state.user.friendMap);
+  const currentUser = useSelector((state: { user: UserState }) => state.user.currentUser);
 
   useEffect(() => {
     init();
@@ -70,7 +71,14 @@ const Recent: React.FC<{}> = () => {
   const refresh = async () => {
     await dispatch(InitUserFriendRequest());
     await dispatch(GetUserFriendList());
-    await dispatch(GetUnreadMessage());
+    const unreadRes: any = await dispatch(GetUnreadMessage());
+    // 冷启动对账：以服务端未读集合为权威，幂等合并，消除重复计数
+    if (unreadRes?.success && unreadRes.data) {
+      dispatch({
+        type: SYNC_UNREAD_FROM_SERVER,
+        payload: { list: unreadRes.data, currentUserId: currentUser?.id },
+      });
+    }
   };
 
   const chat2user = (item: Friend) => {
