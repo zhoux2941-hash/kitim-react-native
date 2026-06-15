@@ -9,6 +9,7 @@ import { Message, MessageRecord } from '@/types/interface/entity';
 import Store from '@/store';
 import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
+import MessageStorage from '@/storage/message';
 
 const { ws } = config;
 
@@ -68,7 +69,10 @@ class Chat {
   public async onMessage(data: CHAT_MESSAGE) {
     const { type, messages } = data;
     if (type === ENUM_MESSAGE_DIST_TYPE.PRIVATE) {
-      Store.dispatch({ type: UPDATE_MESSAGE_LIST, payload: { list: messages, currentUserId: this.userInfo.id } });
+      // 增量同步去重：检查哪些消息已存在于本地 Realm，防止重复计入 badge
+      const hashes = messages.map((m: any) => m.hash).filter(Boolean);
+      const existingHashes = await MessageStorage.checkHashesExist(hashes);
+      Store.dispatch({ type: UPDATE_MESSAGE_LIST, payload: { list: messages, currentUserId: this.userInfo.id, existingHashes } });
     }
   }
 

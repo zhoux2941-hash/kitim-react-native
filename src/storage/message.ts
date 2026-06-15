@@ -38,6 +38,22 @@ class MessageStorage extends Storage {
       user && realm.delete(user);
     });
   }
+
+  /**
+   * 批量检查消息 hash 是否已存在于本地 Realm（用于冷启动对账去重）
+   */
+  async checkHashesExist(hashes: string[]): Promise<Set<string>> {
+    if (!hashes.length) return new Set();
+    return this.query((realm) => {
+      const existing = new Set<string>();
+      for (const h of hashes) {
+        if (realm.objectForPrimaryKey('Message', h)) {
+          existing.add(h);
+        }
+      }
+      return existing;
+    });
+  }
 }
 
 export default new MessageStorage();

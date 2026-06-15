@@ -91,9 +91,14 @@ export const GetUnreadMessage = () => {
     }
     const res = await GetUserUnreadMessage();
     if (res && res.errno === 200) {
+      const list: MessageRecord[] = res.data || [];
+      // 冷启动对账：预先检查哪些消息已存在于本地 Realm，防止重复计数
+      const hashes = list.map((m) => m.hash).filter(Boolean);
+      const existingHashes = await MessageStorage.checkHashesExist(hashes);
+
       await dispatch({
         type: UPDATE_MESSAGE_LIST,
-        payload: { list: res.data, isRead: false, currentUserId: user.currentUser.id },
+        payload: { list, isRead: false, currentUserId: user.currentUser.id, existingHashes },
       });
       return { success: true, errmsg: '' };
     }
@@ -128,7 +133,8 @@ function updateMessageList(state: MessageState, payload: any) {
     list,
     isRead = false,
     currentUserId,
-  }: { list: MessageRecord[]; isRead: boolean; currentUserId: number } = payload;
+    existingHashes,
+  }: { list: MessageRecord[]; isRead: boolean; currentUserId: number; existingHashes?: Set<string> } = payload;
 
   const { messages, recent, messageMap, currentChatUserId } = state;
   let { totalMessage } = state;
@@ -151,6 +157,18 @@ function updateMessageList(state: MessageState, payload: any) {
     // 该消息已存在，属于重复消息，更新该消息但不再进行后续处理
     if (messageMap[hash]) {
       messageMap[hash] = item;
+      return;
+    }
+    // 二次去重：消息存在于本地 Realm 但不在 messageMap 窗口内（已被回收或超出50条限制）
+    // 该消息的 unreadNumber 已计入持久化的 recent 中，跳过 badge 递增
+    if (existingHashes && existingHashes.has(hash)) {
+      messageMap[hash] = item;
+      const mItem = messages[fid];
+      if (!mItem || !mItem.length) {
+        messages[fid] = [hash];
+      } else if (!mItem.find((i) => i === hash)) {
+        messages[fid].push(hash);
+      }
       return;
     }
     if (shouldUpdateUnread) {
