@@ -14,13 +14,27 @@ class MessageStorage extends Storage {
     });
   }
 
-  getFriendMessageByUid(uid: number, fid: number, limit = 50): Promise<Realm.Results<Message>> {
+  getFriendMessageByUid(uid: number, fid: number, limit = 50): Promise<Message[]> {
     return this.query((realm) => {
       const messages = realm
         .objects('Message')
-        .filtered(`uid = ${uid} AND fid = ${fid} LIMIT (${limit})`)
-        .sorted('create_time');
-      return messages as any;
+        .filtered(`uid = ${uid} AND fid = ${fid}`)
+        .sorted('create_time', true); // 降序：最新在前
+      const sliced = Array.from(messages).slice(0, limit) as unknown as Message[];
+      sliced.reverse(); // 恢复时间正序
+      return sliced;
+    });
+  }
+
+  getMessagesBeforeTime(uid: number, fid: number, beforeTime: number, limit = 20): Promise<Message[]> {
+    return this.query((realm) => {
+      const messages = realm
+        .objects('Message')
+        .filtered(`uid = ${uid} AND fid = ${fid} AND create_time < ${beforeTime}`)
+        .sorted('create_time', true); // 降序：最近的旧消息在前
+      const sliced = Array.from(messages).slice(0, limit) as unknown as Message[];
+      sliced.reverse(); // 恢复时间正序
+      return sliced;
     });
   }
 

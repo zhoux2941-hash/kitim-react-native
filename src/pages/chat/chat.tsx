@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent, ActivityIndicator, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -11,6 +11,7 @@ import {
   RESET_CHAT_UNREAD_NUMBER,
   UPDATE_CURRENT_CHAT_USER,
   RECLAIM_USER_MESSAGE,
+  LoadHistoryMessages,
 } from '@/store/reducer/message';
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
@@ -20,9 +21,15 @@ const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
   const scrollOffset = useRef<number>(0);
   const keyboardHeight = useRef<number>(0);
+  const loadLock = useRef<boolean>(false);
+  const isPrependingHistory = useRef<boolean>(false);
+  const contentHeight = useRef<number>(0);
+  const prevContentHeight = useRef<number>(0);
+  const prevListLength = useRef<number>(0);
   const [messageText, setMessageText] = useState('');
   const [inputHeight, setInputHeight] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const dispatch = useDispatch();
   const statusBarHeight = StatusBar.currentHeight || 0;
@@ -36,9 +43,11 @@ const ChatPage: React.FC<{}> = () => {
   const currentUser = useSelector((state: { user: UserState }) => state.user.currentUser);
   const messageMap = useSelector((state: { message: MessageState }) => state.message.messageMap);
   const messages = useSelector((state: { message: MessageState }) => state.message.messages);
+  const hasMoreHistory = useSelector((state: { message: MessageState }) => state.message.hasMoreHistory);
 
   const friendInfo = friendMap[fid];
   const list = messages[fid] || [];
+  const hasMore = hasMoreHistory[fid] !== false;
 
   // console.log(list, messageMap, currentUser, friendInfo);
 
@@ -67,8 +76,11 @@ const ChatPage: React.FC<{}> = () => {
   }, []);
 
   useEffect(() => {
-    // 页面滚动到底部
-    $scroll.current?.scrollToEnd({ animated: loaded });
+    // 仅在新消息到达时（append）滚动到底部，prepend 历史消息时不滚动
+    if (list.length > prevListLength.current && !isPrependingHistory.current) {
+      $scroll.current?.scrollToEnd({ animated: loaded });
+    }
+    prevListLength.current = list.length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.length]);
 
@@ -89,6 +101,42 @@ const ChatPage: React.FC<{}> = () => {
       y: scrollOffset.current - keyboardHeight.current - statusBarHeight,
       animated: true,
     });
+  };
+
+  // 加载历史消息
+  const loadHistory = async () => {
+    if (loadLock.current || !hasMore) return;
+    loadLock.current = true;
+    setLoadingHistory(true);
+    isPrependingHistory.current = true;
+    prevContentHeight.current = contentHeight.current;
+
+    await (dispatch as any)(LoadHistoryMessages(fid));
+
+    setLoadingHistory(false);
+    setTimeout(() => { loadLock.current = false; }, 300);
+  };
+
+  // 滚动事件：检测是否到顶部
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset } = event.nativeEvent;
+    scrollOffset.current = contentOffset.y;
+
+    if (contentOffset.y < 50 && !loadLock.current && hasMore) {
+      loadHistory();
+    }
+  };
+
+  // 内容尺寸变化：prepend 后恢复滚动位置
+  const handleContentSizeChange = (_width: number, height: number) => {
+    contentHeight.current = height;
+    if (isPrependingHistory.current) {
+      const heightDiff = height - prevContentHeight.current;
+      if (heightDiff > 0) {
+        $scroll.current?.scrollTo({ y: heightDiff, animated: false });
+      }
+      isPrependingHistory.current = false;
+    }
   };
 
   const sendMessage = () => {
@@ -112,9 +160,20 @@ const ChatPage: React.FC<{}> = () => {
         ref={$scroll}
         style={styles.chatBody}
         keyboardShouldPersistTaps="always"
-        onScroll={(event) => (scrollOffset.current = event.nativeEvent.contentOffset.y)}
+        onScroll={handleScroll}
+        onContentSizeChange={handleContentSizeChange}
         scrollEventThrottle={16}
       >
+        {loadingHistory && (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="small" color="#999" />
+          </View>
+        )}
+        {!hasMore && list.length > 0 && (
+          <View style={styles.noMoreContainer}>
+            <Text style={styles.noMoreText}>没有更多消息了</Text>
+          </View>
+        )}
         {list.map((hash, index) => {
           const message = messageMap[hash];
           if (!message) {
@@ -325,6 +384,18 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginLeft: rpx(10),
+  },
+  loadingContainer: {
+    paddingVertical: rpx(15),
+    alignItems: 'center' as const,
+  },
+  noMoreContainer: {
+    paddingVertical: rpx(10),
+    alignItems: 'center' as const,
+  },
+  noMoreText: {
+    color: '#999',
+    fontSize: rpx(12),
   },
 });
 
