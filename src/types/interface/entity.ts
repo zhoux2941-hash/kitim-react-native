@@ -13,6 +13,7 @@ export interface Message {
   is_received?: number;
   is_sent?: number;
   status?: number;
+  is_read?: number; // 1 = 已读
 }
 
 export interface MessageRecord extends Message {

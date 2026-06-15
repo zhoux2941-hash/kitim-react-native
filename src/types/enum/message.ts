@@ -15,6 +15,7 @@ export enum ENUM_SOCKET_MESSAGE_TYPE {
   PRIVATE_CHAT = 1000,
   GROUP_CHAT,
   MESSAGE_STATUS_CONFIRM, // 消息发送状态确认
+  READ_SYNC, // 已读状态跨设备同步 (= 1003)
 }
 
 // 消息发送成功与否的状态

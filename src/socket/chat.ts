@@ -3,11 +3,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import md5 from 'md5';
 import config from '@/config';
 import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_SOCKET_MESSAGE_TYPE } from '@/types/enum/message';
-import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
+import { CHAT_MESSAGE, RESPONSE_MESSAGE, READ_SYNC_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
 import { Friend, User } from '@/types/interface/user';
 import { Message, MessageRecord } from '@/types/interface/entity';
 import Store from '@/store';
-import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
+import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST, APPLY_REMOTE_READ } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
 
 const { ws } = config;
@@ -50,6 +50,9 @@ class Chat {
             break;
           case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_STATUS_CONFIRM:
             this.onConfirmMessage(data.message as RESPONSE_MESSAGE);
+            break;
+          case ENUM_SOCKET_MESSAGE_TYPE.READ_SYNC:
+            this.onReadSync(data.message as READ_SYNC_MESSAGE);
             break;
         }
       });
@@ -116,6 +119,14 @@ class Chat {
    */
   public async onConfirmMessage(message: RESPONSE_MESSAGE) {
     Store.dispatch({ type: UPDATE_MESSAGE_SENDING_STATUS, payload: message });
+  }
+
+  /**
+   * 收到其他设备的已读同步，更新本地未读状态
+   * @param message { READ_SYNC_MESSAGE } 被标记为已读的会话信息
+   */
+  public async onReadSync(message: READ_SYNC_MESSAGE) {
+    Store.dispatch({ type: APPLY_REMOTE_READ, payload: { fid: message.fid, currentUserId: this.userInfo.id } });
   }
 }
 

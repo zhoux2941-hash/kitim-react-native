@@ -14,8 +14,14 @@ export interface RESPONSE_MESSAGE {
   data: any;
 }
 
+// 已读状态跨设备同步消息
+export interface READ_SYNC_MESSAGE {
+  fid: number; // 被标记为已读的会话好友ID
+  read_time?: number;
+}
+
 // SOCKET统一返回内容
 export interface SOCKET_RESPONSE {
   message_type: ENUM_SOCKET_MESSAGE_TYPE;
-  message: CHAT_MESSAGE | RESPONSE_MESSAGE;
+  message: CHAT_MESSAGE | RESPONSE_MESSAGE | READ_SYNC_MESSAGE;
 }

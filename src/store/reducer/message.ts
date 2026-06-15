@@ -3,7 +3,7 @@ import { IAction } from '@/types/interface/redux';
 import { MessageRecord } from '@/types/interface/entity';
 import MessageStorage, { Message } from '@/storage/message';
 import RecentMessageStorage from '@/storage/recentMessage';
-import { GetUserUnreadMessage, UpdateRemoteMessageStatus } from '@/service';
+import { GetUserUnreadMessage, UpdateRemoteMessageStatus, ReportConversationRead } from '@/service';
 
 export interface MessageState {
   totalMessage: number;
@@ -25,6 +25,7 @@ const USER_CHAT_MESSAGE_LIMIT = 50;
 
 export const UPDATE_MESSAGE_LIST = 'MESSAGE/UPDATE_MESSAGE_LIST';
 export const RESET_CHAT_UNREAD_NUMBER = 'MESSAGE/RESET_CHAT_UNREAD_NUMBER';
+export const APPLY_REMOTE_READ = 'MESSAGE/APPLY_REMOTE_READ';
 export const UPDATE_MESSAGE_SENDING_STATUS = 'MESSAGE/UPDATE_MESSAGE_SENDING_STATUS';
 export const UPDATE_CURRENT_CHAT_USER = 'MESSAGE/UPDATE_CURRENT_CHAT_USER';
 export const INIT_MESSAGE_STORE = 'MESSAGE/INIT_MESSAGE_STORE';
@@ -108,6 +109,8 @@ export default (state = initialState, action: IAction) => {
       return updateMessageList(state, payload);
     case RESET_CHAT_UNREAD_NUMBER:
       return resetChatUnreadNumber(state, payload);
+    case APPLY_REMOTE_READ:
+      return applyRemoteRead(state, payload);
     case UPDATE_MESSAGE_SENDING_STATUS:
       return updateMessageSendingStatus(state, payload);
     case RECLAIM_USER_MESSAGE:
@@ -200,23 +203,51 @@ function updateMessageList(state: MessageState, payload: any) {
 }
 
 /**
- * 将某个对话的未读数置为零
+ * 将某个会话的本地未读数置零（下限为 0），返回新的 recent 与 totalMessage
+ */
+function zeroConversationUnread(state: MessageState, fid: number) {
+  const recent = [...state.recent];
+  let { totalMessage } = state;
+  const index = recent.findIndex((i) => i.fid === fid);
+  if (index !== -1 && recent[index].unreadNumber > 0) {
+    totalMessage = Math.max(0, totalMessage - recent[index].unreadNumber);
+    recent[index] = { ...recent[index], unreadNumber: 0 };
+  }
+  return { recent, totalMessage };
+}
+
+/**
+ * 进入会话：本地置零未读、标记本地消息已读，并上报服务端（服务端回执 + 向其他设备广播 READ_SYNC）
  * @param state
  * @param payload
  */
 function resetChatUnreadNumber(state: MessageState, payload: any) {
   const { fid, currentUserId }: { fid: number; currentUserId: number } = payload;
-  let { totalMessage, recent } = state;
-  const index = recent.findIndex((i) => i.fid === fid);
-  if (index !== -1) {
-    totalMessage -= recent[index].unreadNumber;
-    recent[index].unreadNumber = 0;
-  }
+  const { recent, totalMessage } = zeroConversationUnread(state, fid);
+  MessageStorage.markConversationRead(currentUserId, fid);
+  RecentMessageStorage.saveData(currentUserId, recent);
+  ReportConversationRead(fid);
+  return {
+    ...state,
+    totalMessage,
+    recent,
+  };
+}
+
+/**
+ * 收到服务端跨设备已读同步（READ_SYNC）：仅本地置零未读并标记已读，不再回报服务端。幂等。
+ * @param state
+ * @param payload
+ */
+function applyRemoteRead(state: MessageState, payload: any) {
+  const { fid, currentUserId }: { fid: number; currentUserId: number } = payload;
+  const { recent, totalMessage } = zeroConversationUnread(state, fid);
+  MessageStorage.markConversationRead(currentUserId, fid);
   RecentMessageStorage.saveData(currentUserId, recent);
   return {
     ...state,
     totalMessage,
-    recent: [...recent],
+    recent,
   };
 }
 

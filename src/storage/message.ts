@@ -14,6 +14,16 @@ class MessageStorage extends Storage {
     });
   }
 
+  // 将某会话中对方发来的消息全部标记为已读
+  markConversationRead(uid: number, fid: number) {
+    return this.query((realm) => {
+      const messages = realm.objects('Message').filtered(`uid = ${uid} AND fid = ${fid} AND is_owner = 0`);
+      messages.forEach((m: any) => {
+        m.is_read = 1;
+      });
+    });
+  }
+
   getFriendMessageByUid(uid: number, fid: number, limit = 50): Promise<Realm.Results<Message>> {
     return this.query((realm) => {
       const messages = realm

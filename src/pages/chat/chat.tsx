@@ -20,6 +20,7 @@ const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
   const scrollOffset = useRef<number>(0);
   const keyboardHeight = useRef<number>(0);
+  const markReadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [messageText, setMessageText] = useState('');
   const [inputHeight, setInputHeight] = useState(0);
   const [loaded, setLoaded] = useState(false);
@@ -42,21 +43,33 @@ const ChatPage: React.FC<{}> = () => {
 
   // console.log(list, messageMap, currentUser, friendInfo);
 
+  // ~800ms 去抖后标记当前会话已读并上报服务端，避免快速划入误标
+  const scheduleMarkRead = () => {
+    if (markReadTimer.current) {
+      clearTimeout(markReadTimer.current);
+    }
+    markReadTimer.current = setTimeout(() => {
+      dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: currentUser?.id } });
+    }, 800);
+  };
+
   useEffect(() => {
     title &&
       navigation.setOptions({
         title: title,
       });
-    // 重置未读消息
-    dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: currentUser?.id } });
-    // 设置当前用户为在聊用户
+    // 进入会话立即抑制未读增长，并在 ~800ms 去抖后标记已读并上报服务端
     dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: fid } });
+    scheduleMarkRead();
 
     Keyboard.addListener('keyboardDidShow', handleKeyboardShow);
     Keyboard.addListener('keyboardDidHide', handleKeyboardHide);
     setLoaded(true);
 
     return () => {
+      if (markReadTimer.current) {
+        clearTimeout(markReadTimer.current);
+      }
       dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: 0 } });
       dispatch({ type: RECLAIM_USER_MESSAGE, payload: { fid } });
 
@@ -69,6 +82,18 @@ const ChatPage: React.FC<{}> = () => {
   useEffect(() => {
     // 页面滚动到底部
     $scroll.current?.scrollToEnd({ animated: loaded });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.length]);
+
+  useEffect(() => {
+    // 会话打开期间收到对方新消息时，去抖后再次标记已读并上报
+    if (!loaded || !list.length) {
+      return;
+    }
+    const last = messageMap[list[list.length - 1]];
+    if (last && last.is_owner === 0) {
+      scheduleMarkRead();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.length]);
 
