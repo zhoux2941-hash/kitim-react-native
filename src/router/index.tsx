@@ -15,6 +15,7 @@ import Register from '@/pages/user/register';
 import Profile from '@/pages/user/profile';
 import ApplyToFriend from '@/pages/chat/applyToFriend';
 import AddFriend from '@/pages/chat/addFriend';
+import MessageSearch from '@/pages/chat/messageSearch';
 
 export default {
   tabBar: {
@@ -113,6 +114,14 @@ export default {
         component: AddFriend,
         options: {
           title: '通过验证',
+          headerShown: false,
+        },
+      },
+      {
+        name: MODULES.MessageSearch,
+        component: MessageSearch,
+        options: {
+          title: '搜索消息',
           headerShown: false,
         },
       },

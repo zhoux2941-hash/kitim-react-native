@@ -38,6 +38,29 @@ class MessageStorage extends Storage {
       user && realm.delete(user);
     });
   }
+
+  /**
+   * 获取指定用户的所有消息，按时间降序排列
+   */
+  getAllMessages(uid: number): Promise<Realm.Results<Message>> {
+    return this.query((realm) => {
+      const messages = realm.objects('Message').filtered(`uid = ${uid}`).sorted('create_time', true);
+      return messages as any;
+    });
+  }
+
+  /**
+   * 精确搜索：使用 Realm 原生 CONTAINS[c] 过滤（大小写不敏感子串匹配）
+   */
+  searchMessagesExact(uid: number, keyword: string): Promise<Realm.Results<Message>> {
+    return this.query((realm) => {
+      const messages = realm
+        .objects('Message')
+        .filtered(`uid = ${uid} AND content CONTAINS[c] $0`, keyword)
+        .sorted('create_time', true);
+      return messages as any;
+    });
+  }
 }
 
 export default new MessageStorage();

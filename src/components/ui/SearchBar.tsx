@@ -12,11 +12,28 @@ interface Props {
   autoFocus?: boolean;
   onPress?: ((event: GestureResponderEvent) => void) | undefined;
   onSubmitEditing?: (text: string) => void;
+  value?: string;
+  onChangeText?: (text: string) => void;
+  showClear?: boolean;
+  onClear?: () => void;
 }
 
 const SearchBar: React.FC<Props> = (props) => {
-  const [value, setValue] = useState('');
-  const { placeholder, style, disabled = false, onPress, autoFocus = false, onSubmitEditing, theme = 'dark' } = props;
+  const isControlled = props.value !== undefined;
+  const [internalValue, setInternalValue] = useState('');
+  const currentValue = isControlled ? props.value : internalValue;
+  const {
+    placeholder,
+    style,
+    disabled = false,
+    onPress,
+    autoFocus = false,
+    onSubmitEditing,
+    theme = 'dark',
+    onChangeText,
+    showClear = false,
+    onClear,
+  } = props;
 
   return (
     <View style={style}>
@@ -30,10 +47,24 @@ const SearchBar: React.FC<Props> = (props) => {
           placeholder={placeholder}
           editable={!disabled}
           autoFocus={autoFocus}
-          value={value}
-          onChangeText={(text) => setValue(text)}
-          onSubmitEditing={() => onSubmitEditing && onSubmitEditing(value)}
+          value={currentValue}
+          onChangeText={(text) => {
+            if (!isControlled) setInternalValue(text);
+            onChangeText?.(text);
+          }}
+          onSubmitEditing={() => onSubmitEditing && onSubmitEditing(currentValue)}
         />
+        {showClear && currentValue.length > 0 && (
+          <Pressable
+            onPress={() => {
+              if (!isControlled) setInternalValue('');
+              onClear?.();
+            }}
+            hitSlop={8}
+          >
+            <Icon name="closecircle" size={16} color="#c0c4cc" />
+          </Pressable>
+        )}
       </Pressable>
     </View>
   );
