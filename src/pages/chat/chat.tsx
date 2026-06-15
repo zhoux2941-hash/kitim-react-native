@@ -15,6 +15,8 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { ENUM_MESSAGE_CONTENT_TYPE } from '@/types/enum/message';
+import VoicePlayer from '@/components/VoicePlayer';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -143,13 +145,23 @@ const ChatPage: React.FC<{}> = () => {
                       {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
                     </Text>
                   </View> */}
-                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
-                  <Text
-                    selectable={true}
-                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
-                  >
-                    {message.content}
-                  </Text>
+                <View
+                  style={[
+                    styles.chatContent,
+                    is_owner ? styles.chatMineContent : false,
+                    message.content_type === ENUM_MESSAGE_CONTENT_TYPE.AUDIO && styles.chatAudioContent,
+                  ]}
+                >
+                  {message.content_type === ENUM_MESSAGE_CONTENT_TYPE.AUDIO ? (
+                    <VoicePlayer uri={message.content} isMine={!!is_owner} />
+                  ) : (
+                    <Text
+                      selectable={true}
+                      style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                    >
+                      {message.content}
+                    </Text>
+                  )}
                   <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
                 </View>
               </View>
@@ -257,6 +269,12 @@ const styles = StyleSheet.create({
     paddingRight: rpx(15),
     backgroundColor: color.color_text_base_inverse,
     borderRadius: rpx(4),
+  },
+  chatAudioContent: {
+    padding: rpx(4),
+    paddingLeft: rpx(8),
+    paddingRight: rpx(8),
+    lineHeight: rpx(0),
   },
   chatMineContent: {
     textAlign: 'left',
