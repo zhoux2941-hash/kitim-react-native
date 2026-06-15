@@ -5,12 +5,19 @@ import MessageStorage, { Message } from '@/storage/message';
 import RecentMessageStorage from '@/storage/recentMessage';
 import { GetUserUnreadMessage, UpdateRemoteMessageStatus } from '@/service';
 
+interface PaginationState {
+  isLoadingMore: boolean;
+  hasMore: boolean;
+  oldestLoadedTime: number;
+}
+
 export interface MessageState {
   totalMessage: number;
   recent: { fid: number; last_message: string; unreadNumber: number }[];
   messageMap: Record<string, MessageRecord>; // {hash, [message]}
   messages: Record<number, string[]>; // {fid: [hash]}
   currentChatUserId: number;
+  paginationMap: Record<number, PaginationState>;
 }
 
 const initialState: MessageState = {
@@ -19,9 +26,11 @@ const initialState: MessageState = {
   recent: [],
   messageMap: {},
   messages: {},
+  paginationMap: {},
 };
 
 const USER_CHAT_MESSAGE_LIMIT = 50;
+const HISTORY_PAGE_SIZE = 20;
 
 export const UPDATE_MESSAGE_LIST = 'MESSAGE/UPDATE_MESSAGE_LIST';
 export const RESET_CHAT_UNREAD_NUMBER = 'MESSAGE/RESET_CHAT_UNREAD_NUMBER';
@@ -29,12 +38,15 @@ export const UPDATE_MESSAGE_SENDING_STATUS = 'MESSAGE/UPDATE_MESSAGE_SENDING_STA
 export const UPDATE_CURRENT_CHAT_USER = 'MESSAGE/UPDATE_CURRENT_CHAT_USER';
 export const INIT_MESSAGE_STORE = 'MESSAGE/INIT_MESSAGE_STORE';
 export const RECLAIM_USER_MESSAGE = 'MESSAGE/RECLAIM_USER_MESSAGE';
+export const LOAD_HISTORY_MESSAGES_START = 'MESSAGE/LOAD_HISTORY_MESSAGES_START';
+export const LOAD_HISTORY_MESSAGES_SUCCESS = 'MESSAGE/LOAD_HISTORY_MESSAGES_SUCCESS';
+export const LOAD_HISTORY_MESSAGES_FAILURE = 'MESSAGE/LOAD_HISTORY_MESSAGES_FAILURE';
 
 // 退出时，清空所有数据
 export const ResetMessageStore = async (dispatch: Dispatch) => {
   dispatch({
     type: INIT_MESSAGE_STORE,
-    payload: { currentChatUserId: 0, totalMessage: 0, recent: [], messageMap: {}, messages: {} },
+    payload: { currentChatUserId: 0, totalMessage: 0, recent: [], messageMap: {}, messages: {}, paginationMap: {} },
   });
 };
 
@@ -112,6 +124,14 @@ export default (state = initialState, action: IAction) => {
       return updateMessageSendingStatus(state, payload);
     case RECLAIM_USER_MESSAGE:
       return reclaimUserMessage(state, payload);
+    case LOAD_HISTORY_MESSAGES_START:
+      return loadHistoryStart(state, payload);
+    case LOAD_HISTORY_MESSAGES_SUCCESS:
+      return loadHistorySuccess(state, payload);
+    case LOAD_HISTORY_MESSAGES_FAILURE:
+      return loadHistoryFailure(state, payload);
+    case INIT_MESSAGE_STORE:
+      return { ...initialState, ...payload, paginationMap: payload.paginationMap || {} };
     default: {
       return { ...state, ...payload };
     }
@@ -259,3 +279,149 @@ function reclaimUserMessage(state: MessageState, payload: any) {
     messages: { ...messages },
   };
 }
+
+/**
+ * 开始加载历史消息
+ */
+function loadHistoryStart(state: MessageState, payload: any) {
+  const { fid } = payload;
+  return {
+    ...state,
+    paginationMap: {
+      ...state.paginationMap,
+      [fid]: {
+        ...state.paginationMap[fid],
+        isLoadingMore: true,
+      },
+    },
+  };
+}
+
+/**
+ * 加载历史消息成功，prepend 到消息列表头部
+ * 两层去重保证不破坏现有 hash 去重逻辑
+ */
+function loadHistorySuccess(state: MessageState, payload: any) {
+  const { fid, messages: olderMessages } = payload as {
+    fid: number;
+    messages: MessageRecord[];
+  };
+
+  if (!olderMessages || olderMessages.length === 0) {
+    return {
+      ...state,
+      paginationMap: {
+        ...state.paginationMap,
+        [fid]: {
+          ...state.paginationMap[fid],
+          isLoadingMore: false,
+          hasMore: false,
+        },
+      },
+    };
+  }
+
+  const { messages, messageMap } = state;
+
+  // Layer 1 去重：过滤掉 messageMap 中已存在的消息
+  const newMessages = olderMessages.filter((msg) => !messageMap[msg.hash]);
+
+  if (newMessages.length === 0) {
+    // 所有拉取到的消息都已在内存中，推进游标但不插入
+    const fetchedOldest = olderMessages[0].create_time;
+    const pagination = state.paginationMap[fid];
+    return {
+      ...state,
+      paginationMap: {
+        ...state.paginationMap,
+        [fid]: {
+          ...pagination,
+          isLoadingMore: false,
+          oldestLoadedTime: Math.min(pagination?.oldestLoadedTime || fetchedOldest, fetchedOldest),
+          hasMore: olderMessages.length >= HISTORY_PAGE_SIZE,
+        },
+      },
+    };
+  }
+
+  // 更新 messageMap
+  const updatedMessageMap = { ...messageMap };
+  for (const msg of newMessages) {
+    updatedMessageMap[msg.hash] = msg;
+  }
+
+  // Layer 2 去重：用 Set 过滤后批量 prepend
+  const currentHashes = messages[fid] || [];
+  const existingHashSet = new Set(currentHashes);
+  const newHashes = newMessages.map((m) => m.hash).filter((h) => !existingHashSet.has(h));
+
+  const updatedMessages = {
+    ...messages,
+    [fid]: [...newHashes, ...currentHashes],
+  };
+
+  // 更新分页游标
+  const newOldestTime = newMessages[0].create_time;
+  const hasMore = olderMessages.length >= HISTORY_PAGE_SIZE;
+
+  return {
+    ...state,
+    messageMap: updatedMessageMap,
+    messages: updatedMessages,
+    paginationMap: {
+      ...state.paginationMap,
+      [fid]: {
+        isLoadingMore: false,
+        hasMore,
+        oldestLoadedTime: newOldestTime,
+      },
+    },
+  };
+}
+
+/**
+ * 加载历史消息失败，允许重试
+ */
+function loadHistoryFailure(state: MessageState, payload: any) {
+  const { fid } = payload;
+  return {
+    ...state,
+    paginationMap: {
+      ...state.paginationMap,
+      [fid]: {
+        ...state.paginationMap[fid],
+        isLoadingMore: false,
+      },
+    },
+  };
+}
+
+/**
+ * 加载历史消息 thunk
+ */
+export const loadHistoryMessages = (uid: number, fid: number, beforeTime: number) => {
+  return async (dispatch: Dispatch) => {
+    dispatch({ type: LOAD_HISTORY_MESSAGES_START, payload: { fid } });
+    try {
+      const data = await MessageStorage.getMessagesBeforeTime(uid, fid, beforeTime, HISTORY_PAGE_SIZE);
+      const list = data.map((m: any) => ({
+        hash: m.hash,
+        user_id: m.is_owner ? m.uid : m.fid,
+        dist_id: m.is_owner ? m.fid : m.uid,
+        dist_type: m.dist_type,
+        content_type: m.content_type,
+        content: m.content,
+        is_received: m.is_received,
+        is_sent: m.is_sent,
+        create_time: m.create_time,
+        status: m.status,
+        is_owner: m.is_owner,
+      }));
+      dispatch({ type: LOAD_HISTORY_MESSAGES_SUCCESS, payload: { fid, messages: list } });
+      return list;
+    } catch (error) {
+      dispatch({ type: LOAD_HISTORY_MESSAGES_FAILURE, payload: { fid } });
+      return [];
+    }
+  };
+};

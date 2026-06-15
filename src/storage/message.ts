@@ -32,6 +32,24 @@ class MessageStorage extends Storage {
     });
   }
 
+  /**
+   * 获取某对话中早于指定时间戳的消息（游标分页）
+   * @param uid        当前用户 ID
+   * @param fid        对话 ID
+   * @param beforeTime 时间游标（不包含该时间点的消息）
+   * @param limit      每页条数，默认 20
+   */
+  getMessagesBeforeTime(uid: number, fid: number, beforeTime: number, limit = 20): Promise<any[]> {
+    return this.query((realm) => {
+      const messages = realm
+        .objects('Message')
+        .filtered(`uid = ${uid} AND fid = ${fid} AND create_time < ${beforeTime}`)
+        .sorted('create_time', true)
+        .slice(0, limit);
+      return [...messages].reverse();
+    });
+  }
+
   deleteMessage(hash: string) {
     return this.query(async (realm) => {
       const user = await this.getMessage(hash);

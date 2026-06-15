@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent, ActivityIndicator } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -11,6 +11,7 @@ import {
   RESET_CHAT_UNREAD_NUMBER,
   UPDATE_CURRENT_CHAT_USER,
   RECLAIM_USER_MESSAGE,
+  loadHistoryMessages,
 } from '@/store/reducer/message';
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
@@ -39,6 +40,36 @@ const ChatPage: React.FC<{}> = () => {
 
   const friendInfo = friendMap[fid];
   const list = messages[fid] || [];
+  const pagination = useSelector(
+    (state: { message: MessageState }) => state.message.paginationMap[fid],
+  );
+
+  // 分页相关 refs
+  const contentHeightRef = useRef<number>(0);
+  const isLoadingHistoryRef = useRef<boolean>(false);
+  const paginationRef = useRef({ isLoadingMore: false, hasMore: true, oldestLoadedTime: 0 });
+
+  // 同步 paginationRef 与 Redux 状态
+  useEffect(() => {
+    if (pagination) {
+      paginationRef.current = pagination;
+    }
+  }, [pagination]);
+
+  // 进入聊天页时初始化分页游标
+  useEffect(() => {
+    const hashes = messages[fid] || [];
+    if (hashes.length > 0 && messageMap[hashes[0]]) {
+      paginationRef.current = {
+        isLoadingMore: false,
+        hasMore: true,
+        oldestLoadedTime: messageMap[hashes[0]].create_time,
+      };
+    } else {
+      paginationRef.current = { isLoadingMore: false, hasMore: false, oldestLoadedTime: 0 };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fid]);
 
   // console.log(list, messageMap, currentUser, friendInfo);
 
@@ -67,6 +98,8 @@ const ChatPage: React.FC<{}> = () => {
   }, []);
 
   useEffect(() => {
+    // 加载历史消息时不自动滚底
+    if (isLoadingHistoryRef.current) return;
     // 页面滚动到底部
     $scroll.current?.scrollToEnd({ animated: loaded });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -91,6 +124,30 @@ const ChatPage: React.FC<{}> = () => {
     });
   };
 
+  // 加载历史消息
+  const loadMoreMessages = async () => {
+    const pag = paginationRef.current;
+    if (pag.isLoadingMore || !pag.hasMore || pag.oldestLoadedTime <= 0) {
+      return;
+    }
+
+    isLoadingHistoryRef.current = true;
+    const prevHeight = contentHeightRef.current;
+    const prevOffset = scrollOffset.current;
+
+    await dispatch(loadHistoryMessages(currentUser!.id, fid, pag.oldestLoadedTime) as any);
+
+    // 等 React 重渲染 + 布局完成后补偿滚动位置
+    setTimeout(() => {
+      const newHeight = contentHeightRef.current;
+      $scroll.current?.scrollTo({
+        y: prevOffset + (newHeight - prevHeight),
+        animated: false,
+      });
+      isLoadingHistoryRef.current = false;
+    }, 50);
+  };
+
   const sendMessage = () => {
     const text = messageText.trim();
     if (!text) {
@@ -112,9 +169,32 @@ const ChatPage: React.FC<{}> = () => {
         ref={$scroll}
         style={styles.chatBody}
         keyboardShouldPersistTaps="always"
-        onScroll={(event) => (scrollOffset.current = event.nativeEvent.contentOffset.y)}
+        onScroll={(event) => {
+          scrollOffset.current = event.nativeEvent.contentOffset.y;
+          // 接近顶部时触发加载历史消息
+          if (event.nativeEvent.contentOffset.y < 50) {
+            const pag = paginationRef.current;
+            if (!pag.isLoadingMore && pag.hasMore && !isLoadingHistoryRef.current) {
+              loadMoreMessages();
+            }
+          }
+        }}
+        onContentSizeChange={(_, height) => {
+          contentHeightRef.current = height;
+        }}
         scrollEventThrottle={16}
       >
+        {pagination?.isLoadingMore && (
+          <View style={styles.historyLoading}>
+            <ActivityIndicator size="small" color="#999" />
+            <Text style={styles.historyLoadingText}>加载中...</Text>
+          </View>
+        )}
+        {pagination && !pagination.hasMore && list.length > 0 && (
+          <View style={styles.noMoreMessages}>
+            <Text style={styles.noMoreText}>没有更多消息了</Text>
+          </View>
+        )}
         {list.map((hash, index) => {
           const message = messageMap[hash];
           if (!message) {
@@ -325,6 +405,25 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginLeft: rpx(10),
+  },
+  historyLoading: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: rpx(12),
+  },
+  historyLoadingText: {
+    marginLeft: rpx(8),
+    fontSize: rpx(13),
+    color: '#999',
+  },
+  noMoreMessages: {
+    alignItems: 'center',
+    paddingVertical: rpx(10),
+  },
+  noMoreText: {
+    fontSize: rpx(12),
+    color: '#ccc',
   },
 });
 
