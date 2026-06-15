@@ -3,11 +3,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import md5 from 'md5';
 import config from '@/config';
 import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_SOCKET_MESSAGE_TYPE } from '@/types/enum/message';
-import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
+import { CHAT_MESSAGE, RESPONSE_MESSAGE, READ_STATUS_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
 import { Friend, User } from '@/types/interface/user';
 import { Message, MessageRecord } from '@/types/interface/entity';
 import Store from '@/store';
-import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
+import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST, UPDATE_MESSAGE_READ_STATUS } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
 
 const { ws } = config;
@@ -50,6 +50,9 @@ class Chat {
             break;
           case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_STATUS_CONFIRM:
             this.onConfirmMessage(data.message as RESPONSE_MESSAGE);
+            break;
+          case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_READ_STATUS:
+            this.onReadStatusSync(data.message as READ_STATUS_MESSAGE);
             break;
         }
       });
@@ -116,6 +119,36 @@ class Chat {
    */
   public async onConfirmMessage(message: RESPONSE_MESSAGE) {
     Store.dispatch({ type: UPDATE_MESSAGE_SENDING_STATUS, payload: message });
+  }
+
+  /**
+   * 发送已读回执，通知服务端用户已阅读消息
+   * @param distId {number} 对话方ID
+   * @param distType {ENUM_MESSAGE_DIST_TYPE} 对话类型
+   * @param messageIds {number[]} 已读消息的服务端ID列表
+   */
+  public sendReadReceipt(distId: number, distType: ENUM_MESSAGE_DIST_TYPE, messageIds: number[]) {
+    if (!this.socket || !messageIds.length) {
+      return;
+    }
+    this.socket.emit('message_read', {
+      dist_id: distId,
+      dist_type: distType,
+      message_ids: messageIds,
+      read_time: +new Date(),
+    });
+  }
+
+  /**
+   * 跨设备已读状态同步：接收到其他设备标记已读的通知
+   * @param data { READ_STATUS_MESSAGE } 已读状态数据
+   */
+  public async onReadStatusSync(data: READ_STATUS_MESSAGE) {
+    const { dist_id, message_ids } = data;
+    Store.dispatch({
+      type: UPDATE_MESSAGE_READ_STATUS,
+      payload: { messageIds: message_ids, fid: dist_id, currentUserId: this.userInfo.id },
+    });
   }
 }
 

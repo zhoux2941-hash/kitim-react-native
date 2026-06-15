@@ -11,10 +11,12 @@ import {
   RESET_CHAT_UNREAD_NUMBER,
   UPDATE_CURRENT_CHAT_USER,
   RECLAIM_USER_MESSAGE,
+  MarkConversationRead,
 } from '@/store/reducer/message';
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { ENUM_MESSAGE_DIST_TYPE } from '@/types/enum/message';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -47,16 +49,26 @@ const ChatPage: React.FC<{}> = () => {
       navigation.setOptions({
         title: title,
       });
-    // 重置未读消息
+    // 立即重置未读消息计数（UI即时更新）
     dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: currentUser?.id } });
     // 设置当前用户为在聊用户
     dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: fid } });
+
+    // 1秒后自动标记消息为已读并同步到服务端
+    const readTimer = setTimeout(async () => {
+      const result: any = await dispatch(MarkConversationRead(fid));
+      // 通过WebSocket发送已读回执，实现跨设备实时同步
+      if (result && result.ids && result.ids.length > 0) {
+        Chat.sendReadReceipt(fid, ENUM_MESSAGE_DIST_TYPE.PRIVATE, result.ids);
+      }
+    }, 1000);
 
     Keyboard.addListener('keyboardDidShow', handleKeyboardShow);
     Keyboard.addListener('keyboardDidHide', handleKeyboardHide);
     setLoaded(true);
 
     return () => {
+      clearTimeout(readTimer);
       dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: 0 } });
       dispatch({ type: RECLAIM_USER_MESSAGE, payload: { fid } });
 

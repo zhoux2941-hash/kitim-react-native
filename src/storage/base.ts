@@ -39,6 +39,7 @@ const MessageSchema = {
     create_time: { type: 'int' },
     is_received: { type: 'int', optional: true },
     is_sent: { type: 'int', optional: true },
+    is_read: { type: 'int', optional: true },
     status: { type: 'int', optional: true },
     is_owner: { type: 'int' },
   },
@@ -56,7 +57,7 @@ const RecentMessageSchema = {
 export default class Storage {
   private realm!: Realm;
   private schema: (ObjectClass | ObjectSchema)[] = [FriendSchema, UserFriendSchema, MessageSchema, RecentMessageSchema];
-  private version: number = 11;
+  private version: number = 12;
 
   constructor() {
     this.init();
@@ -68,7 +69,19 @@ export default class Storage {
 
   private async init() {
     if (!this.realm || this.realm.isClosed) {
-      this.realm = await Realm.open({ schema: this.schema, schemaVersion: this.version });
+      this.realm = await Realm.open({
+        schema: this.schema,
+        schemaVersion: this.version,
+        migration: (oldRealm: Realm, newRealm: Realm) => {
+          if (oldRealm.schemaVersion < 12) {
+            const oldMessages = oldRealm.objects('Message');
+            const newMessages = newRealm.objects('Message');
+            for (let i = 0; i < oldMessages.length; i++) {
+              (newMessages[i] as any).is_read = 0;
+            }
+          }
+        },
+      });
     }
   }
 

@@ -29,6 +29,7 @@ export const UPDATE_MESSAGE_SENDING_STATUS = 'MESSAGE/UPDATE_MESSAGE_SENDING_STA
 export const UPDATE_CURRENT_CHAT_USER = 'MESSAGE/UPDATE_CURRENT_CHAT_USER';
 export const INIT_MESSAGE_STORE = 'MESSAGE/INIT_MESSAGE_STORE';
 export const RECLAIM_USER_MESSAGE = 'MESSAGE/RECLAIM_USER_MESSAGE';
+export const UPDATE_MESSAGE_READ_STATUS = 'MESSAGE/UPDATE_MESSAGE_READ_STATUS';
 
 // 退出时，清空所有数据
 export const ResetMessageStore = async (dispatch: Dispatch) => {
@@ -67,6 +68,7 @@ export const RecoverMessageOnInit = () => {
               content: m.content,
               is_received: m.is_received,
               is_sent: m.is_sent,
+              is_read: (m as any).is_read ?? 0,
               create_time: m.create_time,
               status: m.status,
               is_owner: m.is_owner,
@@ -101,6 +103,49 @@ export const GetUnreadMessage = () => {
   };
 };
 
+// 标记对话中所有消息为已读，并同步到服务端
+export const MarkConversationRead = (fid: number) => {
+  return async (dispatch: Dispatch, getState: any) => {
+    const { user, message } = getState();
+    if (!user || !user.currentUser || !user.currentUser.id) {
+      return;
+    }
+
+    const messageHashes: string[] = message.messages[fid] || [];
+    const messageMap: MessageState['messageMap'] = message.messageMap;
+
+    // 收集对方发送的、尚未标记为已读的消息的服务端ID
+    const unreadIds: number[] = [];
+    messageHashes.forEach((hash: string) => {
+      const msg = messageMap[hash];
+      if (msg && msg.is_owner === 0 && msg.is_read !== 1 && msg.id) {
+        unreadIds.push(msg.id);
+      }
+    });
+
+    // 先重置本地未读计数
+    dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: user.currentUser.id } });
+
+    if (unreadIds.length === 0) {
+      return { ids: [], fid };
+    }
+
+    // 向服务端同步已读状态
+    try {
+      await UpdateRemoteMessageStatus(unreadIds, { is_read: 1 });
+      // 服务端确认后，更新本地消息的已读状态
+      dispatch({
+        type: UPDATE_MESSAGE_READ_STATUS,
+        payload: { messageIds: unreadIds, fid, currentUserId: user.currentUser.id },
+      });
+    } catch (e) {
+      console.log('标记已读失败：', e);
+    }
+
+    return { ids: unreadIds, fid };
+  };
+};
+
 export default (state = initialState, action: IAction) => {
   const { type, payload } = action;
   switch (type) {
@@ -112,6 +157,8 @@ export default (state = initialState, action: IAction) => {
       return updateMessageSendingStatus(state, payload);
     case RECLAIM_USER_MESSAGE:
       return reclaimUserMessage(state, payload);
+    case UPDATE_MESSAGE_READ_STATUS:
+      return updateMessageReadStatus(state, payload);
     default: {
       return { ...state, ...payload };
     }
@@ -146,6 +193,12 @@ function updateMessageList(state: MessageState, payload: any) {
     const shouldUpdateUnread = !isRead && !isCurrentChatUser;
 
     item.is_received = 1;
+    // 如果当前正在查看该对话，直接标记为已读
+    if (isCurrentChatUser && !item.is_owner) {
+      item.is_read = 1;
+    } else if (item.is_read === undefined) {
+      item.is_read = 0;
+    }
     item.id && ids.push(item.id);
 
     // 该消息已存在，属于重复消息，更新该消息但不再进行后续处理
@@ -257,5 +310,32 @@ function reclaimUserMessage(state: MessageState, payload: any) {
     ...state,
     messageMap: { ...messageMap },
     messages: { ...messages },
+  };
+}
+
+/**
+ * 更新消息已读状态（服务端确认或跨设备同步）
+ * @param state
+ * @param payload
+ */
+function updateMessageReadStatus(state: MessageState, payload: any) {
+  const { messageIds, fid, currentUserId }: { messageIds: number[]; fid: number; currentUserId: number } = payload;
+  const { messageMap } = state;
+  const idSet = new Set(messageIds);
+
+  // 遍历messageMap，找到对应ID的消息并标记为已读
+  Object.keys(messageMap).forEach((hash) => {
+    const msg = messageMap[hash];
+    if (msg && msg.id && idSet.has(msg.id)) {
+      messageMap[hash] = { ...msg, is_read: 1 };
+      // 持久化到Realm
+      const m: Message = { ...messageMap[hash], fid: msg.is_owner ? msg.dist_id : msg.user_id, uid: currentUserId || msg.user_id };
+      MessageStorage.saveMessage(m, true);
+    }
+  });
+
+  return {
+    ...state,
+    messageMap: { ...messageMap },
   };
 }
