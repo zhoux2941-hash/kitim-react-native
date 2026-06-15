@@ -8,13 +8,15 @@ import { rpx } from '@/utils/screen';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   MessageState,
-  RESET_CHAT_UNREAD_NUMBER,
+  MarkConversationRead,
   UPDATE_CURRENT_CHAT_USER,
   RECLAIM_USER_MESSAGE,
 } from '@/store/reducer/message';
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { statusLabel } from '@/utils/messageStatus';
+import { ENUM_MESSAGE_STATUS } from '@/types/enum/message';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -47,8 +49,6 @@ const ChatPage: React.FC<{}> = () => {
       navigation.setOptions({
         title: title,
       });
-    // 重置未读消息
-    dispatch({ type: RESET_CHAT_UNREAD_NUMBER, payload: { fid, currentUserId: currentUser?.id } });
     // 设置当前用户为在聊用户
     dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: fid } });
 
@@ -69,6 +69,13 @@ const ChatPage: React.FC<{}> = () => {
   useEffect(() => {
     // 页面滚动到底部
     $scroll.current?.scrollToEnd({ animated: loaded });
+    // 进入会话 / 会话内来新消息时：标记入站未读为已读，并经 socket 通知发送方实时「已读」
+    (async () => {
+      const ids = (await dispatch(MarkConversationRead(fid) as any)) as number[];
+      if (ids && ids.length) {
+        Chat.emitRead(fid, ids);
+      }
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.length]);
 
@@ -152,6 +159,14 @@ const ChatPage: React.FC<{}> = () => {
                   </Text>
                   <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
                 </View>
+                {is_owner &&
+                  (message.status === ENUM_MESSAGE_STATUS.FAILED ? (
+                    <Text style={styles.chatStatusFailed} onPress={() => Chat.resend(message)}>
+                      发送失败，点击重发
+                    </Text>
+                  ) : (
+                    <Text style={styles.chatStatus}>{statusLabel(message.status)}</Text>
+                  ))}
               </View>
             </View>
           );
@@ -268,6 +283,16 @@ const styles = StyleSheet.create({
   },
   chatMineContentText: {
     color: color.color_text_base_inverse,
+  },
+  chatStatus: {
+    fontSize: rpx(11),
+    color: color.color_text_disabled,
+    marginTop: rpx(3),
+  },
+  chatStatusFailed: {
+    fontSize: rpx(11),
+    color: color.red,
+    marginTop: rpx(3),
   },
   chatBubble: {
     position: 'absolute',

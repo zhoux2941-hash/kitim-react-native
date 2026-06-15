@@ -1,4 +1,4 @@
-import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE } from '../enum/message';
+import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_MESSAGE_STATUS } from '../enum/message';
 
 // 与后端一致
 export interface Message {
@@ -10,9 +10,7 @@ export interface Message {
   content_type: ENUM_MESSAGE_CONTENT_TYPE;
   content: string;
   create_time: number;
-  is_received?: number;
-  is_sent?: number;
-  status?: number;
+  status: ENUM_MESSAGE_STATUS; // 单条消息的唯一真相，取代 is_received/is_sent/旧 status
 }
 
 export interface MessageRecord extends Message {

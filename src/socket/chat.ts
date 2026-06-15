@@ -2,12 +2,13 @@ import { io, Socket } from 'socket.io-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import md5 from 'md5';
 import config from '@/config';
-import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_SOCKET_MESSAGE_TYPE } from '@/types/enum/message';
+import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_MESSAGE_RESPONSE_STATUS, ENUM_MESSAGE_STATUS, ENUM_SOCKET_MESSAGE_TYPE } from '@/types/enum/message';
 import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
 import { Friend, User } from '@/types/interface/user';
 import { Message, MessageRecord } from '@/types/interface/entity';
 import Store from '@/store';
-import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
+import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST, UPDATE_MESSAGE_READ } from '@/store/reducer/message';
+import { deriveStatus } from '@/utils/messageStatus';
 import { CURRENT_USER_KEY } from '@/storage';
 
 const { ws } = config;
@@ -51,6 +52,9 @@ class Chat {
           case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_STATUS_CONFIRM:
             this.onConfirmMessage(data.message as RESPONSE_MESSAGE);
             break;
+          case ENUM_SOCKET_MESSAGE_TYPE.MESSAGE_READ_RECEIPT:
+            this.onReadReceipt(data.message as RESPONSE_MESSAGE);
+            break;
         }
       });
     });
@@ -68,7 +72,13 @@ class Chat {
   public async onMessage(data: CHAT_MESSAGE) {
     const { type, messages } = data;
     if (type === ENUM_MESSAGE_DIST_TYPE.PRIVATE) {
-      Store.dispatch({ type: UPDATE_MESSAGE_LIST, payload: { list: messages, currentUserId: this.userInfo.id } });
+      // 服务器行(is_received/is_read) → 本地单一 status；入站默认未读(RECEIVED)
+      const list: MessageRecord[] = messages.map((row: any) => ({
+        ...row,
+        is_owner: row.is_owner ?? 0,
+        status: deriveStatus(row),
+      }));
+      Store.dispatch({ type: UPDATE_MESSAGE_LIST, payload: { list, currentUserId: this.userInfo.id } });
     }
   }
 
@@ -97,6 +107,7 @@ class Chat {
       content_type: ENUM_MESSAGE_CONTENT_TYPE.TEXT,
       content,
       create_time: +new Date(),
+      status: ENUM_MESSAGE_STATUS.SENDING,
     };
     const record: MessageRecord = {
       ...message,
@@ -106,16 +117,77 @@ class Chat {
 
     Store.dispatch({
       type: UPDATE_MESSAGE_LIST,
-      payload: { list: [record], isRead: true, currentUserId: this.userInfo.id },
+      payload: { list: [record], currentUserId: this.userInfo.id },
     });
   }
 
   /**
-   * 消息确认，确认消息已被接收，并更新消息ID
-   * @param message { RESPONSE_MESSAGE } 收到的消息
+   * 消息确认：确认出站消息已被服务器接收，并更新消息 id
+   * @param message { RESPONSE_MESSAGE } 服务器返回 { status, data:{ hash, id } }
    */
   public async onConfirmMessage(message: RESPONSE_MESSAGE) {
-    Store.dispatch({ type: UPDATE_MESSAGE_SENDING_STATUS, payload: message });
+    const succeeded = message.status === ENUM_MESSAGE_RESPONSE_STATUS.SUCCESS;
+    const data = (message.data || {}) as { hash?: string; id?: number };
+    if (!data.hash) {
+      return;
+    }
+    Store.dispatch({
+      type: UPDATE_MESSAGE_SENDING_STATUS,
+      payload: { hash: data.hash, succeeded, id: data.id },
+    });
+  }
+
+  /**
+   * 收到对方「已读」回执（服务器 → 发送方），把对应出站消息置为已读
+   * @param message { RESPONSE_MESSAGE } data:{ fid|dist_id, ids?, hashes? }；无 ids/hashes 时整会话置已读
+   */
+  public async onReadReceipt(message: RESPONSE_MESSAGE) {
+    const data = (message.data || {}) as { fid?: number; dist_id?: number; ids?: number[]; hashes?: string[] };
+    const fid = data.fid ?? data.dist_id;
+    if (!fid) {
+      return;
+    }
+    Store.dispatch({
+      type: UPDATE_MESSAGE_READ,
+      payload: { fid, ids: data.ids, hashes: data.hashes },
+    });
+  }
+
+  /**
+   * 上报「我已读」给服务器，由服务器转发给发送方
+   * @param fid 对话好友 id
+   * @param ids 已读消息的服务器 id 列表
+   */
+  public emitRead(fid: number, ids: number[]) {
+    if (!this.socket || !ids.length) {
+      return;
+    }
+    this.socket.emit('read', { dist_id: fid, ids });
+  }
+
+  /**
+   * 重发失败的消息
+   * @param record { MessageRecord } 失败的消息记录
+   */
+  public resend(record: MessageRecord) {
+    if (!this.socket) {
+      return;
+    }
+    const message: Message = {
+      hash: record.hash,
+      user_id: record.user_id,
+      dist_id: record.dist_id,
+      dist_type: record.dist_type,
+      content_type: record.content_type,
+      content: record.content,
+      create_time: record.create_time,
+      status: ENUM_MESSAGE_STATUS.SENDING,
+    };
+    this.socket.emit('message', { message });
+    Store.dispatch({
+      type: UPDATE_MESSAGE_LIST,
+      payload: { list: [{ ...record, status: ENUM_MESSAGE_STATUS.SENDING }], currentUserId: this.userInfo.id },
+    });
   }
 }
 

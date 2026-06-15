@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc:*)",
+      "Bash(node -e \"console.log\\(JSON.stringify\\(require\\(''''./package.json''''\\).scripts,null,2\\)\\)\")",
+      "Bash(ls node_modules/.bin/tsc* node_modules/typescript/bin/tsc)"
+    ]
+  }
+}
