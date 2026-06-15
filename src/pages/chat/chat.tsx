@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
@@ -15,6 +15,10 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { ENUM_MESSAGE_CONTENT_TYPE } from '@/types/enum/message';
+import ImageMessage from '@/components/ui/ImageMessage';
+import ImagePreview from '@/components/ui/ImagePreview';
+import { imageCacheManager } from '@/utils/imageCache';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
@@ -40,6 +44,36 @@ const ChatPage: React.FC<{}> = () => {
   const friendInfo = friendMap[fid];
   const list = messages[fid] || [];
 
+  // 图片预览状态
+  const [previewVisible, setPreviewVisible] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState(0);
+
+  // 从消息列表中提取图片列表
+  const imageList = useMemo(() => {
+    return list
+      .map((hash) => messageMap[hash])
+      .filter((msg) => msg && msg.content_type === ENUM_MESSAGE_CONTENT_TYPE.IMAGE)
+      .map((msg) => ({ uri: msg.content, width: undefined, height: undefined }));
+  }, [list, messageMap]);
+
+  // 打开图片预览
+  const openImagePreview = useCallback(
+    (uri: string) => {
+      const idx = imageList.findIndex((img) => img.uri === uri);
+      setPreviewIndex(idx >= 0 ? idx : 0);
+      setPreviewVisible(true);
+      imageCacheManager.warmAdjacent(
+        imageList.map((i) => i.uri),
+        idx >= 0 ? idx : 0
+      );
+    },
+    [imageList]
+  );
+
+  const closeImagePreview = useCallback(() => {
+    setPreviewVisible(false);
+  }, []);
+
   // console.log(list, messageMap, currentUser, friendInfo);
 
   useEffect(() => {
@@ -59,6 +93,7 @@ const ChatPage: React.FC<{}> = () => {
     return () => {
       dispatch({ type: UPDATE_CURRENT_CHAT_USER, payload: { currentChatUserId: 0 } });
       dispatch({ type: RECLAIM_USER_MESSAGE, payload: { fid } });
+      imageCacheManager.releaseMemory();
 
       Keyboard.removeListener('keyboardDidShow', handleKeyboardShow);
       Keyboard.removeListener('keyboardDidHide', handleKeyboardHide);
@@ -143,15 +178,24 @@ const ChatPage: React.FC<{}> = () => {
                       {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
                     </Text>
                   </View> */}
-                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
-                  <Text
-                    selectable={true}
-                    style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
-                  >
-                    {message.content}
-                  </Text>
-                  <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
-                </View>
+                {message.content_type === ENUM_MESSAGE_CONTENT_TYPE.IMAGE ? (
+                  <View style={{ marginTop: rpx(5) }}>
+                    <ImageMessage
+                      uri={message.content}
+                      onPress={() => openImagePreview(message.content)}
+                    />
+                  </View>
+                ) : (
+                  <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
+                    <Text
+                      selectable={true}
+                      style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
+                    >
+                      {message.content}
+                    </Text>
+                    <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
+                  </View>
+                )}
               </View>
             </View>
           );
@@ -189,6 +233,14 @@ const ChatPage: React.FC<{}> = () => {
           )}
         </View>
       </View>
+
+      {/* 图片预览 */}
+      <ImagePreview
+        visible={previewVisible}
+        images={imageList}
+        initialIndex={previewIndex}
+        onClose={closeImagePreview}
+      />
     </View>
   );
 };
