@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Text, Image, StyleSheet, StatusBar, TextInput, Keyboard, KeyboardEvent } from 'react-native';
+import {
+  View,
+  ScrollView,
+  Text,
+  Image,
+  StyleSheet,
+  StatusBar,
+  TextInput,
+  Keyboard,
+  KeyboardEvent,
+  TouchableOpacity,
+} from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/AntDesign';
 import FeatherIcon from 'react-native-vector-icons/Feather';
@@ -15,14 +26,18 @@ import {
 import { UserState } from '@/store/reducer/user';
 import Chat from '@/socket/chat';
 import { User } from '@/types/interface/user';
+import { MessageRecord } from '@/types/interface/entity';
+import { buildQuoteSnapshot, resolveQuoteDisplay } from '@/utils';
 
 const ChatPage: React.FC<{}> = () => {
   const $scroll = useRef<ScrollView | null>(null);
   const scrollOffset = useRef<number>(0);
   const keyboardHeight = useRef<number>(0);
+  const itemOffsets = useRef<Record<string, number>>({});
   const [messageText, setMessageText] = useState('');
   const [inputHeight, setInputHeight] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<MessageRecord | null>(null);
 
   const dispatch = useDispatch();
   const statusBarHeight = StatusBar.currentHeight || 0;
@@ -39,6 +54,12 @@ const ChatPage: React.FC<{}> = () => {
 
   const friendInfo = friendMap[fid];
   const list = messages[fid] || [];
+
+  const selfName = currentUser?.nickname || '我';
+  const friendName = friendInfo?.remark || friendInfo?.nickname || '对方';
+  const replyDisplay = replyingTo
+    ? resolveQuoteDisplay(buildQuoteSnapshot(replyingTo), { selfName, friendName })
+    : null;
 
   // console.log(list, messageMap, currentUser, friendInfo);
 
@@ -100,9 +121,18 @@ const ChatPage: React.FC<{}> = () => {
       userInfo: currentUser as User,
       friendInfo,
       isGroup: false,
+      quote: replyingTo ? buildQuoteSnapshot(replyingTo) : undefined,
     });
     setMessageText('');
     setInputHeight(0);
+    setReplyingTo(null);
+  };
+
+  // 点击引用块：原消息仍在已加载列表中则滚动定位，否则不做任何操作（稳定退化）
+  const scrollToOriginal = (hash: string) => {
+    if (list.includes(hash) && itemOffsets.current[hash] != null) {
+      $scroll.current?.scrollTo({ y: itemOffsets.current[hash], animated: true });
+    }
   };
 
   return (
@@ -121,6 +151,7 @@ const ChatPage: React.FC<{}> = () => {
             return null;
           }
           const { is_owner } = message;
+          const quoteDisplay = resolveQuoteDisplay(message.quote, { selfName, friendName });
 
           return (
             <View
@@ -130,6 +161,9 @@ const ChatPage: React.FC<{}> = () => {
                 index === 0 && styles.chatFirstItem,
               ]}
               key={hash}
+              onLayout={(e) => {
+                itemOffsets.current[hash] = e.nativeEvent.layout.y;
+              }}
             >
               <View style={[styles.chatAvatar, is_owner ? styles.chatMineAvatar : false]}>
                 <Image
@@ -143,7 +177,26 @@ const ChatPage: React.FC<{}> = () => {
                       {is_owner ? currentUser?.nickname : friendInfo.remark || friendInfo.nickname}
                     </Text>
                   </View> */}
-                <View style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onLongPress={() => setReplyingTo(message)}
+                  style={[styles.chatContent, is_owner ? styles.chatMineContent : false]}
+                >
+                  {quoteDisplay && (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => message.quote && scrollToOriginal(message.quote.hash)}
+                    >
+                      <View style={[styles.quoteBlock, is_owner ? styles.quoteBlockMine : false]}>
+                        <Text style={[styles.quoteAuthor, is_owner ? styles.quoteTextMine : false]} numberOfLines={1}>
+                          {quoteDisplay.author}
+                        </Text>
+                        <Text style={[styles.quoteText, is_owner ? styles.quoteTextMine : false]} numberOfLines={1}>
+                          {quoteDisplay.text}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  )}
                   <Text
                     selectable={true}
                     style={[styles.chatContentText, is_owner ? styles.chatMineContentText : false]}
@@ -151,12 +204,28 @@ const ChatPage: React.FC<{}> = () => {
                     {message.content}
                   </Text>
                   <View style={is_owner ? styles.chatMineBubble : styles.chatBubble} />
-                </View>
+                </TouchableOpacity>
               </View>
             </View>
           );
         })}
       </ScrollView>
+      {replyingTo && replyDisplay && (
+        <View style={styles.replyBar}>
+          <View style={styles.replyBarBody}>
+            <Text style={styles.replyBarText} numberOfLines={1}>
+              {replyDisplay.author}: {replyDisplay.text}
+            </Text>
+          </View>
+          <Icon
+            name="close"
+            size={rpx(20)}
+            color={color.color_text_paragraph}
+            onPress={() => setReplyingTo(null)}
+            style={styles.replyBarClose}
+          />
+        </View>
+      )}
       <View style={styles.chatFooter}>
         <TextInput
           returnKeyType="send"
@@ -325,6 +394,53 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginLeft: rpx(10),
+  },
+  quoteBlock: {
+    borderLeftWidth: rpx(2),
+    borderLeftColor: color.color_text_disabled,
+    paddingLeft: rpx(8),
+    marginBottom: rpx(6),
+    maxWidth: rpx(320),
+  },
+  quoteBlockMine: {
+    borderLeftColor: 'rgba(255, 255, 255, 0.7)',
+  },
+  quoteAuthor: {
+    fontSize: rpx(12),
+    color: color.color_text_disabled,
+    marginBottom: rpx(2),
+  },
+  quoteText: {
+    fontSize: rpx(13),
+    color: color.color_text_disabled,
+  },
+  quoteTextMine: {
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  replyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f0f0f0',
+    borderTopColor: color.borderColor,
+    borderTopWidth: 0.5,
+    paddingTop: rpx(8),
+    paddingBottom: rpx(8),
+    paddingLeft: rpx(12),
+    paddingRight: rpx(12),
+  },
+  replyBarBody: {
+    flex: 1,
+    borderLeftWidth: rpx(2),
+    borderLeftColor: color.color_link,
+    paddingLeft: rpx(8),
+  },
+  replyBarText: {
+    fontSize: rpx(13),
+    color: color.color_text_paragraph,
+  },
+  replyBarClose: {
+    marginLeft: rpx(10),
+    padding: rpx(4),
   },
 });
 

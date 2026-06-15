@@ -70,6 +70,7 @@ export const RecoverMessageOnInit = () => {
               create_time: m.create_time,
               status: m.status,
               is_owner: m.is_owner,
+              quote: (m as any).quote ? JSON.parse((m as any).quote) : undefined,
             };
             messageMap[temp.hash] = temp;
             return temp.hash;

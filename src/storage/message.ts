@@ -9,8 +9,11 @@ export type Message = Omit<MessageRecord, 'id' | 'user_id' | 'dist_id'> & {
 
 class MessageStorage extends Storage {
   saveMessage(message: Message, update = false) {
+    // quote 在内存中是对象，写入 Realm 前序列化为字符串；不可改动入参（同一引用存于 Redux）
+    const { quote, ...rest } = message;
+    const record = { ...rest, quote: quote != null ? JSON.stringify(quote) : undefined };
     this.query((realm) => {
-      realm.create('Message', message, update ? Realm.UpdateMode.Modified : Realm.UpdateMode.All);
+      realm.create('Message', record, update ? Realm.UpdateMode.Modified : Realm.UpdateMode.All);
     });
   }
 

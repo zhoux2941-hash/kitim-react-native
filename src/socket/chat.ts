@@ -5,7 +5,7 @@ import config from '@/config';
 import { ENUM_MESSAGE_CONTENT_TYPE, ENUM_MESSAGE_DIST_TYPE, ENUM_SOCKET_MESSAGE_TYPE } from '@/types/enum/message';
 import { CHAT_MESSAGE, RESPONSE_MESSAGE, SOCKET_RESPONSE } from '@/types/interface/response';
 import { Friend, User } from '@/types/interface/user';
-import { Message, MessageRecord } from '@/types/interface/entity';
+import { Message, MessageRecord, QuoteSnapshot } from '@/types/interface/entity';
 import Store from '@/store';
 import { UPDATE_MESSAGE_SENDING_STATUS, UPDATE_MESSAGE_LIST } from '@/store/reducer/message';
 import { CURRENT_USER_KEY } from '@/storage';
@@ -79,7 +79,10 @@ class Chat {
    * @param options.friendInfo {User} 接收者信息
    * @param options.is_group {boolean} 是否是群消息
    */
-  public async sendMessage(content: string, options: { userInfo: User; friendInfo: Friend; isGroup: boolean }) {
+  public async sendMessage(
+    content: string,
+    options: { userInfo: User; friendInfo: Friend; isGroup: boolean; quote?: QuoteSnapshot },
+  ) {
     if (!this.socket) {
       return;
     }
@@ -88,7 +91,7 @@ class Chat {
       return;
     }
 
-    const { userInfo, friendInfo, isGroup } = options;
+    const { userInfo, friendInfo, isGroup, quote } = options;
     const message: Message = {
       hash: md5(`${userInfo.id}_${friendInfo.fid}_${+new Date()}`),
       user_id: userInfo.id,
@@ -97,6 +100,7 @@ class Chat {
       content_type: ENUM_MESSAGE_CONTENT_TYPE.TEXT,
       content,
       create_time: +new Date(),
+      ...(quote ? { quote } : {}),
     };
     const record: MessageRecord = {
       ...message,
